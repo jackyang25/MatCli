@@ -1,5 +1,5 @@
 /-
-  Cohere.Artifacts.Schema
+  MatCli.Artifacts.Schema
 
   Data format definitions for versioned clinical data artifacts
   (rules, incompatibility tables, infeasibility tables, fact exclusion groups).
@@ -7,7 +7,7 @@
 
 import Lean.Data.Json
 
-namespace Cohere.Artifacts
+namespace MatCli.Artifacts
 
 open Lean
 
@@ -69,4 +69,4 @@ structure FactExclusionsJson where
   groups : List FactExclusionGroupJson := []
 deriving FromJson, Repr
 
-end Cohere.Artifacts
+end MatCli.Artifacts

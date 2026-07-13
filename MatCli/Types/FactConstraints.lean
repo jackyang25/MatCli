@@ -1,5 +1,5 @@
 /-
-  Cohere.Types.FactConstraints
+  MatCli.Types.FactConstraints
 
   Mutual exclusion constraints on facts: groups of facts where at most
   one can be true for any valid patient state.
@@ -7,9 +7,9 @@
   This narrows the domain of quantification for invariant proofs from
   "all fact subsets" to "all *valid* fact subsets".
 -/
-import Cohere.Types.FactSet
+import MatCli.Types.FactSet
 
-namespace Cohere.Types
+namespace MatCli.Types
 
 universe u
 
@@ -30,4 +30,4 @@ def FactConstraints.respectsGroup [DecidableEq Fact] (group : List Fact) (F : Fa
 def FactConstraints.valid [DecidableEq Fact] (fc : FactConstraints Fact) (F : FactSet Fact) : Prop :=
   ∀ group, group ∈ fc.exclusionGroups → FactConstraints.respectsGroup group F
 
-end Cohere.Types
+end MatCli.Types

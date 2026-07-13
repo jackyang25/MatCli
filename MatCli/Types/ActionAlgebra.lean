@@ -1,5 +1,5 @@
 /-
-  Cohere.Types.ActionAlgebra
+  MatCli.Types.ActionAlgebra
 
   Two predicates capturing clinical relationships between actions:
     Incompatible : Action -> Action -> Prop
@@ -8,9 +8,9 @@
   Default assumption: every action is feasible unless the infeasibility
   table says otherwise. The table only encodes exceptions.
 -/
-import Cohere.Types.FactSet
+import MatCli.Types.FactSet
 
-namespace Cohere.Types
+namespace MatCli.Types
 
 universe u v
 
@@ -31,4 +31,4 @@ structure ActionAlgebra (Fact : Type u) (Action : Type v) where
   /-- Whether an action is blocked under a fact set. -/
   Infeasible : Action -> FactSet Fact -> Prop
 
-end Cohere.Types
+end MatCli.Types

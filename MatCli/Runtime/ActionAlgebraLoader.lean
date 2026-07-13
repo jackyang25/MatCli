@@ -1,20 +1,20 @@
 /-
-  Cohere.Runtime.ActionAlgebraLoader
+  MatCli.Runtime.ActionAlgebraLoader
 
   Build/load a Bool-backed action algebra (`ActionAlgebraB`) from JSON artifacts.
 
-  This lives in `Runtime` so the artifacts layer (`Cohere.Artifacts.*`) stays
+  This lives in `Runtime` so the artifacts layer (`MatCli.Artifacts.*`) stays
   independent of the executable checker.
 -/
 
-import Cohere.Artifacts.ActionAlgebraLoader
-import Cohere.Runtime.ActionAlgebraB
-import Cohere.Runtime.BoolUtils
+import MatCli.Artifacts.ActionAlgebraLoader
+import MatCli.Runtime.ActionAlgebraB
+import MatCli.Runtime.BoolUtils
 
-namespace Cohere.Runtime
+namespace MatCli.Runtime
 
-open Cohere.Artifacts
-open Cohere.Types
+open MatCli.Artifacts
+open MatCli.Types
 
 def incompatB (pairs : List IncompatPairJson) (a b : String) : Bool :=
   pairs.any (fun p => decide ((p.a = a ∧ p.b = b) ∨ (p.a = b ∧ p.b = a)))
@@ -30,8 +30,8 @@ def buildActionAlgebraB (inc : IncompatibilityJson) (infeas : InfeasibilityJson)
   }
 
 def loadActionAlgebraB (incompatPath infeasPath : System.FilePath) : IO (ActionAlgebraB String String) := do
-  let inc ← Cohere.Artifacts.loadIncompatibility incompatPath
-  let infeas ← Cohere.Artifacts.loadInfeasibility infeasPath
+  let inc ← MatCli.Artifacts.loadIncompatibility incompatPath
+  let infeas ← MatCli.Artifacts.loadInfeasibility infeasPath
   pure <| buildActionAlgebraB inc infeas
 
-end Cohere.Runtime
+end MatCli.Runtime

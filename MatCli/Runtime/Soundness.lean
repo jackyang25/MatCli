@@ -1,5 +1,5 @@
 /-
-  Cohere.Runtime.Soundness
+  MatCli.Runtime.Soundness
 
   Minimal soundness bridge:
     Bool checker says `true` -> corresponding Prop-level kernel predicate holds.
@@ -8,19 +8,19 @@
   without taking on a large proof burden all at once.
 -/
 import Std
-import Cohere.Runtime.BoolUtils
-import Cohere.Runtime.Verifier
-import Cohere.Derivation.Firing
-import Cohere.Derivation.Derive
-import Cohere.Derivation.Specificity
-import Cohere.Certificate.CertificateCheck
+import MatCli.Runtime.BoolUtils
+import MatCli.Runtime.Verifier
+import MatCli.Derivation.Firing
+import MatCli.Derivation.Derive
+import MatCli.Derivation.Specificity
+import MatCli.Certificate.CertificateCheck
 
-namespace Cohere.Runtime.Soundness
+namespace MatCli.Runtime.Soundness
 
-open Cohere.Runtime
-open Cohere.Types
-open Cohere.Derivation
-open Cohere.Certificate
+open MatCli.Runtime
+open MatCli.Types
+open MatCli.Derivation
+open MatCli.Certificate
 
 universe u v
 variable {Fact : Type u} [DecidableEq Fact] {Action : Type v}
@@ -186,7 +186,7 @@ theorem firesB_sound (r : Rule Fact Action) (F : FactSet Fact) :
   intro h
   -- firesB is subsetB over premises
   have : List.Subset r.premises F := subsetB_true (Fact := Fact) r.premises F h
-  simpa [Cohere.Runtime.firesB, Cohere.Derivation.Fires, Cohere.Derivation.PremisesHold, Cohere.Types.FactSet.Subset] using this
+  simpa [MatCli.Runtime.firesB, MatCli.Derivation.Fires, MatCli.Derivation.PremisesHold, MatCli.Types.FactSet.Subset] using this
 
 /-- Soundness of verdict conflict checking: `conflictingB v1 v2 = true` implies `Verdict.conflicting v1 v2`. -/
 theorem conflictingB_sound [DecidableEq Action] (v1 v2 : Verdict Action) :
@@ -250,7 +250,7 @@ theorem shadowedB_sound [DecidableEq Action] (R : List (Rule Fact Action)) (F : 
     have hms : MoreSpecific r1 r2 := by
       have hss : List.Subset r1.premises r2.premises ∧ ¬ List.Subset r2.premises r1.premises :=
         strictSubsetB_sound (Fact := Fact) r1.premises r2.premises hssB
-      simpa [MoreSpecific, PremisesHold, Cohere.Types.FactSet.Subset] using hss
+      simpa [MoreSpecific, PremisesHold, MatCli.Types.FactSet.Subset] using hss
     have hc : Verdict.conflicting r1.out r2.out := conflictingB_sound (v1 := r1.out) (v2 := r2.out) hcB
     exact ⟨hr1, hfires, ⟨r2, hr2, hf2, hsa, hms, hc⟩⟩
 
@@ -276,21 +276,21 @@ theorem firesB_complete [DecidableEq Action] (r : Rule Fact Action) (F : FactSet
   intro hf
   -- Fires is subset under Prop
   have hsub : List.Subset r.premises F := by
-    simpa [Fires, PremisesHold, Cohere.Types.FactSet.Subset] using hf
+    simpa [Fires, PremisesHold, MatCli.Types.FactSet.Subset] using hf
   -- subsetB_complete gives Bool=true
-  simpa [Cohere.Runtime.firesB] using (subsetB_complete (Fact := Fact) r.premises F hsub)
+  simpa [MatCli.Runtime.firesB] using (subsetB_complete (Fact := Fact) r.premises F hsub)
 
 /-- Completeness of same-action: Prop equality of actions implies `sameActionB = true`. -/
 theorem sameActionB_complete [DecidableEq Action] (v1 v2 : Verdict Action) :
     Verdict.action v1 = Verdict.action v2 → sameActionB (Action := Action) v1 v2 = true := by
   intro h
-  simp [Cohere.Runtime.sameActionB, h]
+  simp [MatCli.Runtime.sameActionB, h]
 
 /-- Completeness of conflict checking: `Verdict.conflicting v1 v2` implies `conflictingB v1 v2 = true`. -/
 theorem conflictingB_complete [DecidableEq Action] (v1 v2 : Verdict Action) :
     Verdict.conflicting v1 v2 → conflictingB (Action := Action) v1 v2 = true := by
   intro h
-  cases v1 <;> cases v2 <;> simp [Verdict.conflicting, Cohere.Runtime.conflictingB] at h ⊢
+  cases v1 <;> cases v2 <;> simp [Verdict.conflicting, MatCli.Runtime.conflictingB] at h ⊢
   all_goals
     -- remaining goals are equality decisions
     simp [h]
@@ -314,7 +314,7 @@ theorem shadowedB_complete [DecidableEq Action] (R : List (Rule Fact Action)) (F
   have hmsB : strictSubsetB (α := Fact) r1.premises r2.premises = true := by
     -- MoreSpecific is exactly (subset ∧ ¬subset)
     have : (List.Subset r1.premises r2.premises ∧ ¬ List.Subset r2.premises r1.premises) := by
-      simpa [MoreSpecific, PremisesHold, Cohere.Types.FactSet.Subset] using hms
+      simpa [MoreSpecific, PremisesHold, MatCli.Types.FactSet.Subset] using hms
     exact strictSubsetB_complete (Fact := Fact) r1.premises r2.premises this
   have hcB : conflictingB (Action := Action) r1.out r2.out = true := conflictingB_complete (Action := Action) r1.out r2.out hc
 
@@ -329,7 +329,7 @@ theorem shadowedB_complete [DecidableEq Action] (R : List (Rule Fact Action)) (F
   have : (R.any p) = true :=
     any_complete R p ⟨r2, hr2, hp⟩
 
-  simp [Cohere.Runtime.shadowedB, hfires1, p, this]
+  simp [MatCli.Runtime.shadowedB, hfires1, p, this]
 
 /-- If a rule is *not* shadowed (Prop), then the executable `shadowedB` cannot return `true`. -/
 theorem shadowedB_false_of_notShadowed [DecidableEq Action]
@@ -356,7 +356,7 @@ theorem derived_mem_sound [DecidableEq Action]
     v ∈ derived (Fact := Fact) (Action := Action) R F → Derive R F v := by
   intro hv
   have hv' : v ∈ (R.filter (fun r => firesB (Fact := Fact) (Action := Action) r F && !(shadowedB (Fact := Fact) (Action := Action) R F r))).map (fun r => r.out) := by
-    simpa [Cohere.Runtime.derived] using hv
+    simpa [MatCli.Runtime.derived] using hv
   rcases List.mem_map.1 hv' with ⟨r, hrIn, rfl⟩
   have hr : r ∈ R ∧ (firesB (Fact := Fact) (Action := Action) r F && !(shadowedB (Fact := Fact) (Action := Action) R F r)) = true := by
     simpa [List.mem_filter] using hrIn
@@ -386,7 +386,7 @@ theorem derived_mem_complete [DecidableEq Action]
     -- map membership via witness r
     refine List.mem_map.2 ?_
     exact ⟨r, hrInFilter, by simp [hout]⟩
-  simpa [Cohere.Runtime.derived] using hv0
+  simpa [MatCli.Runtime.derived] using hv0
 
 /-- Soundness of certificate acceptance: `acceptB = true` implies Prop-level `Accept`. -/
 theorem acceptB_sound [DecidableEq Action]
@@ -394,7 +394,7 @@ theorem acceptB_sound [DecidableEq Action]
     acceptB (Fact := Fact) (Action := Action) R F aStar = true → Accept R F aStar := by
   intro h
   -- unfold acceptB
-  simp [Cohere.Runtime.acceptB] at h
+  simp [MatCli.Runtime.acceptB] at h
   let Dlist := derived (Fact := Fact) (Action := Action) R F
   have hcases :
       memB (.Obligated aStar) Dlist = true ∨
@@ -409,7 +409,7 @@ theorem acceptB_sound [DecidableEq Action]
       have hD : Derive R F (.Obligated aStar) := by
         simpa using derived_mem_sound (Fact := Fact) (Action := Action) R F (.Obligated aStar) (by simpa [Dlist] using this)
       -- Accept is left disjunct
-      simpa [Cohere.Certificate.Accept, Cohere.Certificate.HasRejection] using Or.inl hD
+      simpa [MatCli.Certificate.Accept, MatCli.Certificate.HasRejection] using Or.inl hD
   | inr hall =>
       have hAllowedMem : (.Allowed aStar) ∈ Dlist :=
         memB_true (α := Verdict Action) (x := .Allowed aStar) (xs := Dlist) hall.1
@@ -427,6 +427,6 @@ theorem acceptB_sound [DecidableEq Action]
         cases hall.2 ▸ this
       -- Accept is right disjunct
       -- unfold Accept/HasRejection
-      simp [Cohere.Certificate.Accept, Cohere.Certificate.HasRejection, hAllowed, hNoRej]
+      simp [MatCli.Certificate.Accept, MatCli.Certificate.HasRejection, hAllowed, hNoRej]
 
-end Cohere.Runtime.Soundness
+end MatCli.Runtime.Soundness

@@ -1,5 +1,5 @@
 /-
-  Cohere.Authoring.OptionGeneration
+  MatCli.Authoring.OptionGeneration
 
   Given a conflict between rules A and B, generate three base options:
     (a) P_A ∪ P_B → v₁(a)   (Rule A's verdict applies)
@@ -8,21 +8,21 @@
 
   We represent premise unions as list concatenation.
 -/
-import Cohere.Authoring.ConflictDetection
-import Cohere.Types.FactSet
-import Cohere.Types.Rule
-import Cohere.Types.Verdict
+import MatCli.Authoring.ConflictDetection
+import MatCli.Types.FactSet
+import MatCli.Types.Rule
+import MatCli.Types.Verdict
 
-namespace Cohere.Authoring
+namespace MatCli.Authoring
 
-open Cohere.Types
+open MatCli.Types
 
 universe u v
 variable {Fact : Type u} {Action : Type v}
 
 /-- Premise union for the overlap case (`P₁ ∪ P₂`), using lists. -/
 def OverlapPremises (r₁ r₂ : Rule Fact Action) : FactSet Fact :=
-  Cohere.Types.FactSet.union r₁.premises r₂.premises
+  MatCli.Types.FactSet.union r₁.premises r₂.premises
 
 /-- Option (a): Rule A's verdict applies to the overlap. -/
 def OptionA (rA rB : Rule Fact Action) : Rule Fact Action :=
@@ -45,4 +45,4 @@ def OptionC (escalateSpecialist : Action) (rA rB : Rule Fact Action) : Rule Fact
 def BaseOptions (escalateSpecialist : Action) (rA rB : Rule Fact Action) : List (Rule Fact Action) :=
   [OptionA rA rB, OptionB rA rB, OptionC escalateSpecialist rA rB]
 
-end Cohere.Authoring
+end MatCli.Authoring

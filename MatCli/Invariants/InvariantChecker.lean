@@ -1,20 +1,20 @@
 /-
-  Cohere.Invariants.InvariantChecker
+  MatCli.Invariants.InvariantChecker
 
   Combined checker for all three invariants:
     1. No contradictory verdicts
     2. No incompatible obligations
     3. Ought implies can
 -/
-import Cohere.Invariants.NoContradiction
-import Cohere.Invariants.NoIncompatible
-import Cohere.Invariants.OughtImpliesCan
-import Cohere.Types.ActionAlgebra
-import Cohere.Types.Rule
+import MatCli.Invariants.NoContradiction
+import MatCli.Invariants.NoIncompatible
+import MatCli.Invariants.OughtImpliesCan
+import MatCli.Types.ActionAlgebra
+import MatCli.Types.Rule
 
-namespace Cohere.Invariants
+namespace MatCli.Invariants
 
-open Cohere.Types
+open MatCli.Types
 
 universe u v
 variable {Fact : Type u} {Action : Type v}
@@ -25,4 +25,4 @@ def AllInvariants (alg : ActionAlgebra Fact Action) (R : List (Rule Fact Action)
   NoIncompatibleObligations alg R ∧
   OughtImpliesCan alg R
 
-end Cohere.Invariants
+end MatCli.Invariants

@@ -1,14 +1,14 @@
 /-
-  Cohere.Runtime.FactConstraintsB
+  MatCli.Runtime.FactConstraintsB
 
   Bool-backed fact constraint checker for executable use.
 
   A fact set is valid iff for each exclusion group, at most one
   member of that group appears in the set.
 -/
-import Cohere.Runtime.BoolUtils
+import MatCli.Runtime.BoolUtils
 
-namespace Cohere.Runtime
+namespace MatCli.Runtime
 
 /-- Bool-backed fact constraints for runtime checking. -/
 structure FactConstraintsB (Fact : Type u) where
@@ -22,4 +22,4 @@ def respectsGroupB [DecidableEq Fact] (group : List Fact) (F : List Fact) : Bool
 def validFactSetB [DecidableEq Fact] (fc : FactConstraintsB Fact) (F : List Fact) : Bool :=
   fc.exclusionGroups.all (fun group => respectsGroupB group F)
 
-end Cohere.Runtime
+end MatCli.Runtime

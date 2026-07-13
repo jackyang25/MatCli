@@ -1,17 +1,17 @@
 /-
-  Cohere.Runtime
+  MatCli.Runtime
 
   Optional runtime layer: executable (Bool) checker and soundness bridges.
 
-  This is intentionally *not* imported by `Cohere.lean` so the core library
+  This is intentionally *not* imported by `MatCli.lean` so the core library
   remains pure and reusable.
 -/
 
-import Cohere.Runtime.BoolUtils
-import Cohere.Runtime.ActionAlgebraB
-import Cohere.Runtime.ActionAlgebraLoader
-import Cohere.Runtime.FactConstraintsB
-import Cohere.Runtime.FactConstraintsLoader
-import Cohere.Runtime.Verifier
-import Cohere.Runtime.InvariantChecks
-import Cohere.Runtime.Soundness
+import MatCli.Runtime.BoolUtils
+import MatCli.Runtime.ActionAlgebraB
+import MatCli.Runtime.ActionAlgebraLoader
+import MatCli.Runtime.FactConstraintsB
+import MatCli.Runtime.FactConstraintsLoader
+import MatCli.Runtime.Verifier
+import MatCli.Runtime.InvariantChecks
+import MatCli.Runtime.Soundness

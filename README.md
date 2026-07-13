@@ -1,4 +1,4 @@
-# Cohere
+# MatCli
 
 Verified clinical hypergraph decision support kernel, written in Lean 4.
 
@@ -33,7 +33,7 @@ Each entry has a premise set, just like a rule. If those premises are a subset o
 ## Repository layout
 
 ```
-Cohere/
+MatCli/
 ├── Types/          FactSet, Rule, Verdict, ActionAlgebra
 ├── Derivation/     Firing, Specificity/Shadowing, Derive
 ├── Invariants/     NoContradiction, NoIncompatible, OughtImpliesCan
@@ -43,7 +43,7 @@ Cohere/
 └── Runtime/        Bool-backed verifier, invariant checks, soundness proofs
 ```
 
-- `VerifyMain.lean` -- CLI entry point (`lake exe cohere-verify`)
+- `VerifyMain.lean` -- CLI entry point (`lake exe matcli-verify`)
 - `data/` -- Example JSON artifacts (rules, incompatibility, infeasibility)
 
 ## Build
@@ -57,13 +57,13 @@ lake build
 Default artifacts:
 
 ```bash
-lake exe cohere-verify
+lake exe matcli-verify
 ```
 
 Custom artifacts (three paths: ruleset, incompatibility, infeasibility):
 
 ```bash
-lake exe cohere-verify path/to/rules.json path/to/incompat.json path/to/infeasible.json
+lake exe matcli-verify path/to/rules.json path/to/incompat.json path/to/infeasible.json
 ```
 
 Nonzero exit code on failure (suitable for CI gating).
@@ -71,14 +71,14 @@ Nonzero exit code on failure (suitable for CI gating).
 ## Using as a library
 
 ```lean
-import Cohere              -- kernel only (pure, no IO)
-import Cohere.Artifacts    -- + JSON schema types and loaders
-import Cohere.Runtime      -- + Bool-backed checker and soundness bridges
+import MatCli              -- kernel only (pure, no IO)
+import MatCli.Artifacts    -- + JSON schema types and loaders
+import MatCli.Runtime      -- + Bool-backed checker and soundness bridges
 ```
 
 ## Integration
 
-This kernel is used by [verified-protocol-hypergraph](https://github.com/jackyang25/verified-protocol-hypergraph), which provides a full-stack dashboard, ontology layer, and REST API on top of it. The two repos are fully decoupled -- Cohere is cloned and compiled inside the Docker build.
+This kernel is used by [verified-protocol-hypergraph](https://github.com/jackyang25/verified-protocol-hypergraph), which provides a full-stack dashboard, ontology layer, and REST API on top of it. The two repos are fully decoupled -- MatCli is cloned and compiled inside the Docker build.
 
 ## Documentation
 

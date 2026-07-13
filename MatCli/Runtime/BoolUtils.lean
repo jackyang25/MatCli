@@ -1,11 +1,11 @@
 /-
-  Cohere.Runtime.BoolUtils
+  MatCli.Runtime.BoolUtils
 
   Small Bool helpers for list membership/subset.
 -/
 import Std
 
-namespace Cohere.Runtime
+namespace MatCli.Runtime
 
 universe u
 
@@ -18,4 +18,4 @@ def subsetB {α : Type u} [DecidableEq α] (P F : List α) : Bool :=
 def strictSubsetB {α : Type u} [DecidableEq α] (P Q : List α) : Bool :=
   subsetB P Q && !(subsetB Q P)
 
-end Cohere.Runtime
+end MatCli.Runtime

@@ -1,16 +1,16 @@
 /-
-  Cohere.Runtime.InvariantChecks
+  MatCli.Runtime.InvariantChecks
 
   Bool invariant checks over derived verdicts.
 -/
-import Cohere.Runtime.BoolUtils
-import Cohere.Runtime.ActionAlgebraB
-import Cohere.Types.FactSet
-import Cohere.Types.Verdict
+import MatCli.Runtime.BoolUtils
+import MatCli.Runtime.ActionAlgebraB
+import MatCli.Types.FactSet
+import MatCli.Types.Verdict
 
-namespace Cohere.Runtime
+namespace MatCli.Runtime
 
-open Cohere.Types
+open MatCli.Types
 
 universe u v
 variable {Fact : Type u} {Action : Type v} [DecidableEq Fact] [DecidableEq Action]
@@ -34,4 +34,4 @@ def oughtImpliesCanB (alg : ActionAlgebraB Fact Action) (actions : List Action) 
     if memB (.Obligated a) D then !(alg.Infeasible a F) else true
   )
 
-end Cohere.Runtime
+end MatCli.Runtime

@@ -1,5 +1,5 @@
 /-
-  Cohere.Derivation.Specificity
+  MatCli.Derivation.Specificity
 
   Specificity ordering and shadowing.
   A fired rule r₁ is shadowed by r₂ iff:
@@ -8,14 +8,14 @@
     - r₁ and r₂ have conflicting verdicts on that action.
 -/
 
-import Cohere.Derivation.Firing
-import Cohere.Types.FactSet
-import Cohere.Types.Rule
-import Cohere.Types.Verdict
+import MatCli.Derivation.Firing
+import MatCli.Types.FactSet
+import MatCli.Types.Rule
+import MatCli.Types.Verdict
 
-namespace Cohere.Derivation
+namespace MatCli.Derivation
 
-open Cohere.Types
+open MatCli.Types
 
 universe u v
 variable {Fact : Type u} {Action : Type v}
@@ -45,4 +45,4 @@ def Shadowed (R : List (Rule Fact Action)) (F : FactSet Fact) (r₁ : Rule Fact 
     MoreSpecific r₁ r₂ ∧
     Verdict.conflicting r₁.out r₂.out
 
-end Cohere.Derivation
+end MatCli.Derivation

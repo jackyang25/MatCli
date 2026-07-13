@@ -1,5 +1,5 @@
 /-
-  Cohere.Certificate.CertificateCheck
+  MatCli.Certificate.CertificateCheck
 
   Certificate checking for proposed actions.
   Given a proposed action a*:
@@ -7,15 +7,15 @@
              or Allowed(a*) ∈ Derive(R,F) with no rejection.
     Reject otherwise.
 -/
-import Cohere.Derivation.Derive
-import Cohere.Types.FactSet
-import Cohere.Types.Rule
-import Cohere.Types.Verdict
+import MatCli.Derivation.Derive
+import MatCli.Types.FactSet
+import MatCli.Types.Rule
+import MatCli.Types.Verdict
 
-namespace Cohere.Certificate
+namespace MatCli.Certificate
 
-open Cohere.Types
-open Cohere.Derivation
+open MatCli.Types
+open MatCli.Derivation
 
 universe u v
 variable {Fact : Type u} {Action : Type v}
@@ -37,4 +37,4 @@ def Accept (R : List (Rule Fact Action)) (F : FactSet Fact) (aStar : Action) : P
 def Reject (R : List (Rule Fact Action)) (F : FactSet Fact) (aStar : Action) : Prop :=
   ¬ Accept R F aStar
 
-end Cohere.Certificate
+end MatCli.Certificate

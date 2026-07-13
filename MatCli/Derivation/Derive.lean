@@ -1,5 +1,5 @@
 /-
-  Cohere.Derivation.Derive
+  MatCli.Derivation.Derive
 
   The core derivation function:
     Derive(R, F) = { v(a) | (P → v(a)) ∈ Fired(R,F) \ Shadowed(R,F) }
@@ -7,15 +7,15 @@
   Properties: determinism, specificity soundness.
 -/
 
-import Cohere.Derivation.Firing
-import Cohere.Derivation.Specificity
-import Cohere.Types.FactSet
-import Cohere.Types.Rule
-import Cohere.Types.Verdict
+import MatCli.Derivation.Firing
+import MatCli.Derivation.Specificity
+import MatCli.Types.FactSet
+import MatCli.Types.Rule
+import MatCli.Types.Verdict
 
-namespace Cohere.Derivation
+namespace MatCli.Derivation
 
-open Cohere.Types
+open MatCli.Types
 
 universe u v
 variable {Fact : Type u} {Action : Type v}
@@ -40,4 +40,4 @@ def Derive (R : List (Rule Fact Action)) (F : FactSet Fact) : Verdict Action -> 
       ¬ Shadowed R F r ∧
       r.out = v
 
-end Cohere.Derivation
+end MatCli.Derivation

@@ -1,12 +1,12 @@
 /-
-  Cohere.Types.Fact
+  MatCli.Types.Fact
 
   Opaque atomic tokens from the upstream ontology.
 -/
 
-namespace Cohere.Types
+namespace MatCli.Types
 
 /-- Opaque canonical fact token produced by the ontology layer. -/
 opaque Fact : Type
 
-end Cohere.Types
+end MatCli.Types

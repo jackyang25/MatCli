@@ -1,5 +1,5 @@
 /-
-  Cohere.Runtime.Verifier
+  MatCli.Runtime.Verifier
 
   Executable (Bool) checker/verifier for prototyping.
 
@@ -7,15 +7,15 @@
   The long-term goal is to connect this to the `Prop` definitions via proofs
   (soundness: checker=true -> invariants hold).
 -/
-import Cohere.Runtime.BoolUtils
-import Cohere.Runtime.ActionAlgebraB
-import Cohere.Types.Rule
-import Cohere.Types.Verdict
-import Cohere.Types.FactSet
+import MatCli.Runtime.BoolUtils
+import MatCli.Runtime.ActionAlgebraB
+import MatCli.Types.Rule
+import MatCli.Types.Verdict
+import MatCli.Types.FactSet
 
-namespace Cohere.Runtime
+namespace MatCli.Runtime
 
-open Cohere.Types
+open MatCli.Types
 
 universe u v
 variable {Fact : Type u} {Action : Type v} [DecidableEq Fact] [DecidableEq Action]
@@ -53,4 +53,4 @@ def acceptB (R : List (Rule Fact Action)) (F : FactSet Fact) (aStar : Action) : 
   memB (.Obligated aStar) D ||
     (memB (.Allowed aStar) D && !(memB (.Rejected aStar) D))
 
-end Cohere.Runtime
+end MatCli.Runtime

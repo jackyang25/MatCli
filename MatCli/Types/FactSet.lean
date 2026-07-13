@@ -1,5 +1,5 @@
 /-
-  Cohere.Types.FactSet
+  MatCli.Types.FactSet
 
   A "set of facts" used throughout the kernel.
 
@@ -7,7 +7,7 @@
   For now we represent it as a `List Fact` and use membership/subset in `Prop`,
   which is already insensitive to order and duplicates.
 -/
-namespace Cohere.Types
+namespace MatCli.Types
 
 universe u
 
@@ -26,4 +26,4 @@ abbrev Subset {Fact : Type u} (P F : FactSet Fact) : Prop := List.Subset P F
 def union {Fact : Type u} (P Q : FactSet Fact) : FactSet Fact := P ++ Q
 
 end FactSet
-end Cohere.Types
+end MatCli.Types

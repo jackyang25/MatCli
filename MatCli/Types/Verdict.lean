@@ -1,5 +1,5 @@
 /-
-  Cohere.Types.Verdict
+  MatCli.Types.Verdict
 
   Fixed vocabulary of judgments about actions:
   Obligated, Allowed, Disallowed, Rejected.
@@ -7,7 +7,7 @@
   Conflicting pairs: (Obligated, Rejected), (Allowed, Rejected).
 -/
 
-namespace Cohere.Types
+namespace MatCli.Types
 
 /-
 Universe-polymorphic `Verdict` so it can wrap actions in any universe.
@@ -60,4 +60,4 @@ def conflictingOn (norm : α → α) : Verdict α → Verdict α → Prop
   | _, _ => False
 
 end Verdict
-end Cohere.Types
+end MatCli.Types

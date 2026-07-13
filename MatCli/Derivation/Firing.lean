@@ -1,16 +1,16 @@
 /-
-  Cohere.Derivation.Firing
+  MatCli.Derivation.Firing
 
   Rule firing: a rule fires iff its premises are a subset
   of the runtime fact set (P ⊆ F).
 -/
 
-import Cohere.Types.FactSet
-import Cohere.Types.Rule
+import MatCli.Types.FactSet
+import MatCli.Types.Rule
 
-namespace Cohere.Derivation
+namespace MatCli.Derivation
 
-open Cohere.Types
+open MatCli.Types
 
 universe u v
 variable {Fact : Type u} {Action : Type v}
@@ -21,10 +21,10 @@ Premise satisfaction: every premise token appears in the runtime fact list.
 Note: this is a logical (`Prop`) subset relation, not a computable check.
 -/
 def PremisesHold (P F : FactSet Fact) : Prop :=
-  Cohere.Types.FactSet.Subset P F
+  MatCli.Types.FactSet.Subset P F
 
 /-- A rule fires iff its premises hold in the runtime fact set. -/
 def Fires (r : Rule Fact Action) (F : FactSet Fact) : Prop :=
   PremisesHold r.premises F
 
-end Cohere.Derivation
+end MatCli.Derivation

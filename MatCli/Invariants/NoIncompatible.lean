@@ -1,19 +1,19 @@
 /-
-  Cohere.Invariants.NoIncompatible
+  MatCli.Invariants.NoIncompatible
 
   For all fact sets `F`, letting `D = Derive(R, F)`:
     ¬∃ a b, Obligated(a) ∈ D ∧ Obligated(b) ∈ D ∧ Incompatible(a, b)
 -/
-import Cohere.Derivation.Derive
-import Cohere.Types.ActionAlgebra
-import Cohere.Types.FactSet
-import Cohere.Types.Rule
-import Cohere.Types.Verdict
+import MatCli.Derivation.Derive
+import MatCli.Types.ActionAlgebra
+import MatCli.Types.FactSet
+import MatCli.Types.Rule
+import MatCli.Types.Verdict
 
-namespace Cohere.Invariants
+namespace MatCli.Invariants
 
-open Cohere.Types
-open Cohere.Derivation
+open MatCli.Types
+open MatCli.Derivation
 
 universe u v
 variable {Fact : Type u} {Action : Type v}
@@ -30,4 +30,4 @@ def NoIncompatibleObligations (alg : ActionAlgebra Fact Action) (R : List (Rule 
         D (.Obligated b) ∧
         alg.Incompatible a b
 
-end Cohere.Invariants
+end MatCli.Invariants

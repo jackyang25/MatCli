@@ -1,5 +1,5 @@
 /-
-  Cohere.Examples.ObstetricsDemo
+  MatCli.Examples.ObstetricsDemo
 
   This module is for learning and prototyping only.
   It is NOT clinical advice and is NOT part of the trusted kernel.
@@ -9,15 +9,15 @@
   - instantiate a tiny ruleset
   - sanity-check `Derive` and `Accept` against the paper examples
 
-  Note: we intentionally do NOT import this module from `Cohere.lean`.
+  Note: we intentionally do NOT import this module from `MatCli.lean`.
 -/
 
-import Cohere
+import MatCli
 import Std
 
-namespace Cohere.Examples.ObstetricsDemo
+namespace MatCli.Examples.ObstetricsDemo
 
-open Cohere.Types
+open MatCli.Types
 
 /-!
 Concrete (toy) universe for prototyping.
@@ -156,4 +156,4 @@ Expected:
 #eval acceptb ruleset factsOverlap .deliver
 #eval acceptb ruleset factsOverlap .deliverCesarean
 
-end Cohere.Examples.ObstetricsDemo
+end MatCli.Examples.ObstetricsDemo

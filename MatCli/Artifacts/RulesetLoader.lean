@@ -1,19 +1,19 @@
 /-
-  Cohere.Artifacts.RulesetLoader
+  MatCli.Artifacts.RulesetLoader
 
   Load hyperedges from versioned data artifacts.
 -/
 
 import Lean.Data.Json
-import Cohere.Artifacts.Schema
-import Cohere.Types.Rule
-import Cohere.Types.Verdict
-import Cohere.Types.FactSet
+import MatCli.Artifacts.Schema
+import MatCli.Types.Rule
+import MatCli.Types.Verdict
+import MatCli.Types.FactSet
 
-namespace Cohere.Artifacts
+namespace MatCli.Artifacts
 
 open Lean
-open Cohere.Types
+open MatCli.Types
 
 def parseJsonFile (α : Type) [FromJson α] (path : System.FilePath) : IO α := do
   let s ← IO.FS.readFile path
@@ -42,4 +42,4 @@ def loadRuleset (path : System.FilePath) : IO (RulesetJson × List (Rule String 
   let rules ← rs.rules.mapM ruleFromJson
   pure (rs, rules)
 
-end Cohere.Artifacts
+end MatCli.Artifacts

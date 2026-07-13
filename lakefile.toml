@@ -1,10 +1,10 @@
-name = "cohere"
+name = "matcli"
 version = "0.1.0"
-defaultTargets = ["Cohere"]
+defaultTargets = ["MatCli"]
 
 [[lean_lib]]
-name = "Cohere"
+name = "MatCli"
 
 [[lean_exe]]
-name = "cohere-verify"
+name = "matcli-verify"
 root = "VerifyMain"

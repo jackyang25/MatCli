@@ -1,17 +1,17 @@
 /-
-  Cohere.Artifacts.ActionAlgebraLoader
+  MatCli.Artifacts.ActionAlgebraLoader
 
   Load Incompatible and Infeasible tables from versioned data.
 -/
 
-import Cohere.Artifacts.RulesetLoader
-import Cohere.Artifacts.Schema
-import Cohere.Types.ActionAlgebra
-import Cohere.Types.FactSet
+import MatCli.Artifacts.RulesetLoader
+import MatCli.Artifacts.Schema
+import MatCli.Types.ActionAlgebra
+import MatCli.Types.FactSet
 
-namespace Cohere.Artifacts
+namespace MatCli.Artifacts
 
-open Cohere.Types
+open MatCli.Types
 
 def loadIncompatibility (path : System.FilePath) : IO IncompatibilityJson :=
   parseJsonFile IncompatibilityJson path
@@ -35,4 +35,4 @@ def loadActionAlgebra (incompatPath infeasPath : System.FilePath) : IO (ActionAl
   let infeas ← loadInfeasibility infeasPath
   pure <| buildActionAlgebra inc infeas
 
-end Cohere.Artifacts
+end MatCli.Artifacts

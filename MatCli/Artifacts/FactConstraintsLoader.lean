@@ -1,15 +1,15 @@
 /-
-  Cohere.Artifacts.FactConstraintsLoader
+  MatCli.Artifacts.FactConstraintsLoader
 
   Load fact exclusion groups from versioned JSON data.
 -/
-import Cohere.Artifacts.RulesetLoader
-import Cohere.Artifacts.Schema
-import Cohere.Types.FactConstraints
+import MatCli.Artifacts.RulesetLoader
+import MatCli.Artifacts.Schema
+import MatCli.Types.FactConstraints
 
-namespace Cohere.Artifacts
+namespace MatCli.Artifacts
 
-open Cohere.Types
+open MatCli.Types
 
 def loadFactExclusions (path : System.FilePath) : IO FactExclusionsJson :=
   parseJsonFile FactExclusionsJson path
@@ -21,4 +21,4 @@ def loadFactConstraints (path : System.FilePath) : IO (FactConstraints String) :
   let fe ← loadFactExclusions path
   pure <| buildFactConstraints fe
 
-end Cohere.Artifacts
+end MatCli.Artifacts

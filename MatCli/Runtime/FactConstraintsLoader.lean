@@ -1,20 +1,20 @@
 /-
-  Cohere.Runtime.FactConstraintsLoader
+  MatCli.Runtime.FactConstraintsLoader
 
   Build a Bool-backed FactConstraintsB from JSON artifacts.
 -/
-import Cohere.Artifacts.FactConstraintsLoader
-import Cohere.Runtime.FactConstraintsB
+import MatCli.Artifacts.FactConstraintsLoader
+import MatCli.Runtime.FactConstraintsB
 
-namespace Cohere.Runtime
+namespace MatCli.Runtime
 
-open Cohere.Artifacts
+open MatCli.Artifacts
 
 def buildFactConstraintsB (fe : FactExclusionsJson) : FactConstraintsB String :=
   { exclusionGroups := fe.groups.map (fun g => g.facts) }
 
 def loadFactConstraintsB (path : System.FilePath) : IO (FactConstraintsB String) := do
-  let fe ← Cohere.Artifacts.loadFactExclusions path
+  let fe ← MatCli.Artifacts.loadFactExclusions path
   pure <| buildFactConstraintsB fe
 
-end Cohere.Runtime
+end MatCli.Runtime

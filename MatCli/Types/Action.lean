@@ -1,13 +1,13 @@
 /-
-  Cohere.Types.Action
+  MatCli.Types.Action
 
   Canonical tokens representing clinical interventions,
   plan steps, or escalations.
 -/
 
-namespace Cohere.Types
+namespace MatCli.Types
 
 /-- Opaque canonical action token (treatment or escalation). -/
 opaque Action : Type
 
-end Cohere.Types
+end MatCli.Types

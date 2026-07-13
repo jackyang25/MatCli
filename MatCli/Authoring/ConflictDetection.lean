@@ -1,20 +1,20 @@
 /-
-  Cohere.Authoring.ConflictDetection
+  MatCli.Authoring.ConflictDetection
 
   Pairwise conflict checks for authoring-time rule admission.
   These are pure logical definitions; a downstream tool can decide them
   once `Fact`/`Action` are made decidable via concrete data.
 -/
-import Cohere.Derivation.Firing
-import Cohere.Derivation.Specificity
-import Cohere.Types.FactSet
-import Cohere.Types.Rule
-import Cohere.Types.Verdict
+import MatCli.Derivation.Firing
+import MatCli.Derivation.Specificity
+import MatCli.Types.FactSet
+import MatCli.Types.Rule
+import MatCli.Types.Verdict
 
-namespace Cohere.Authoring
+namespace MatCli.Authoring
 
-open Cohere.Types
-open Cohere.Derivation
+open MatCli.Types
+open MatCli.Derivation
 
 universe u v
 variable {Fact : Type u} {Action : Type v}
@@ -38,7 +38,7 @@ the concatenation of both premise lists.
 This mirrors $P₁ ∪ P₂$ in the spec, using lists as our current finite representation.
 -/
 def OverlapFacts (r₁ r₂ : Rule Fact Action) : FactSet Fact :=
-  Cohere.Types.FactSet.union r₁.premises r₂.premises
+  MatCli.Types.FactSet.union r₁.premises r₂.premises
 
 /--
 Two rules can co-fire under some fact set.
@@ -55,4 +55,4 @@ This is the Path 3 trigger in the authoring contract.
 def GuidedConflict (r₁ r₂ : Rule Fact Action) : Prop :=
   ConflictingRules r₁ r₂ ∧ IndependentPremises r₁ r₂
 
-end Cohere.Authoring
+end MatCli.Authoring

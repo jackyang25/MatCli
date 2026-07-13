@@ -1,5 +1,5 @@
 /-
-  Cohere.Authoring.EntryPaths
+  MatCli.Authoring.EntryPaths
 
   Authoring contract entry paths for a proposed new rule:
     1. Clean entry — no conflicts, rule enters directly.
@@ -8,14 +8,14 @@
 
   This module defines the *logical* predicates corresponding to these paths.
 -/
-import Cohere.Authoring.ConflictDetection
-import Cohere.Derivation.Specificity
-import Cohere.Types.Rule
+import MatCli.Authoring.ConflictDetection
+import MatCli.Derivation.Specificity
+import MatCli.Types.Rule
 
-namespace Cohere.Authoring
+namespace MatCli.Authoring
 
-open Cohere.Types
-open Cohere.Derivation
+open MatCli.Types
+open MatCli.Derivation
 
 universe u v
 variable {Fact : Type u} {Action : Type v}
@@ -37,4 +37,4 @@ def SpecificityResolvable (R : List (Rule Fact Action)) (rNew : Rule Fact Action
 def GuidedResolutionNeeded (R : List (Rule Fact Action)) (rNew : Rule Fact Action) : Prop :=
   ∃ rOld, rOld ∈ R ∧ GuidedConflict rNew rOld
 
-end Cohere.Authoring
+end MatCli.Authoring

@@ -4,23 +4,23 @@
   Small CLI entry point for prototyping artifact verification.
 
   Usage:
-    lake exe cohere-verify
-    lake exe cohere-verify <rules.json> <incompatible.json> <infeasible.json> [fact-exclusions.json]
+    lake exe matcli-verify
+    lake exe matcli-verify <rules.json> <incompatible.json> <infeasible.json> [fact-exclusions.json]
 
   Output format (stdout, one line per invariant):
     PASS no_contradictory_verdicts
     PASS no_incompatible_obligations
     FAIL ought_implies_can
 -/
-import Cohere.Artifacts.RulesetLoader
-import Cohere.Runtime.Verifier
-import Cohere.Runtime.InvariantChecks
-import Cohere.Runtime.ActionAlgebraLoader
-import Cohere.Runtime.FactConstraintsB
-import Cohere.Runtime.FactConstraintsLoader
+import MatCli.Artifacts.RulesetLoader
+import MatCli.Runtime.Verifier
+import MatCli.Runtime.InvariantChecks
+import MatCli.Runtime.ActionAlgebraLoader
+import MatCli.Runtime.FactConstraintsB
+import MatCli.Runtime.FactConstraintsLoader
 
-open Cohere.Artifacts
-open Cohere.Runtime
+open MatCli.Artifacts
+open MatCli.Runtime
 
 def defaultRulesPath : System.FilePath := "data/rules/obstetrics-v1.0.json"
 def defaultIncompatPath : System.FilePath := "data/actions/incompatible-v1.0.json"
@@ -38,13 +38,13 @@ def main (args : List String) : IO UInt32 := do
       (defaultRulesPath, defaultIncompatPath, defaultInfeasPath, defaultExclusionsPath)
 
   let (rsMeta, rules) ← loadRuleset rulesPath
-  let algB ← Cohere.Runtime.loadActionAlgebraB incompatPath infeasPath
+  let algB ← MatCli.Runtime.loadActionAlgebraB incompatPath infeasPath
 
   let fcB : FactConstraintsB String ← do
     match exclusionsPath with
     | some p =>
       let found ← p.pathExists
-      if found then Cohere.Runtime.loadFactConstraintsB p
+      if found then MatCli.Runtime.loadFactConstraintsB p
       else pure { exclusionGroups := [] }
     | none => pure { exclusionGroups := [] }
 
@@ -59,15 +59,15 @@ def main (args : List String) : IO UInt32 := do
 
   let noContra := factSets.all (fun F =>
     let D := derived rules F
-    Cohere.Runtime.noContradictionB actions D
+    MatCli.Runtime.noContradictionB actions D
   )
   let noIncompat := factSets.all (fun F =>
     let D := derived rules F
-    Cohere.Runtime.noIncompatibleObligationsB algB actions D
+    MatCli.Runtime.noIncompatibleObligationsB algB actions D
   )
   let oughtCan := factSets.all (fun F =>
     let D := derived rules F
-    Cohere.Runtime.oughtImpliesCanB algB actions F D
+    MatCli.Runtime.oughtImpliesCanB algB actions F D
   )
 
   IO.println s!"{if noContra then "PASS" else "FAIL"} no_contradictory_verdicts"
