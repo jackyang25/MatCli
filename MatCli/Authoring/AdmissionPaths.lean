@@ -1,7 +1,8 @@
 /-
-  MatCli.Authoring.EntryPaths
+  MatCli.Authoring.AdmissionPaths
 
-  Authoring contract entry paths for a proposed new rule:
+  Rule-admission paths for a proposed new rule (these describe how a
+  candidate rule may enter an existing ruleset -- not filesystem paths):
     1. Clean entry — no conflicts, rule enters directly.
     2. Specificity resolution — conflict exists but is resolved by specificity.
     3. Guided resolution — conflicting independent premises; conflict is surfaced.

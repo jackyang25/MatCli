@@ -1,10 +1,14 @@
 /-
-  MatCli.Invariants.InvariantChecker
+  MatCli.Invariants.InvariantSpec
 
-  Combined checker for all three invariants:
+  The Prop-level specification bundling all three kernel safety invariants:
     1. No contradictory verdicts
     2. No incompatible obligations
     3. Ought implies can
+
+  This is the trusted specification. The executable checks that decide these
+  properties live in `MatCli.Runtime.InvariantChecks`; connecting the two is
+  the job of the soundness bridge in `MatCli.Runtime.Soundness`.
 -/
 import MatCli.Invariants.NoContradiction
 import MatCli.Invariants.NoIncompatible

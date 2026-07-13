@@ -1,7 +1,7 @@
 /-
   MatCli.Artifacts.Schema
 
-  Data format definitions for versioned clinical data artifacts
+  Data format definitions for versioned data artifacts
   (rules, incompatibility tables, infeasibility tables, fact exclusion groups).
 -/
 

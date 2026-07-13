@@ -1,15 +1,17 @@
 /-
   VerifyScript
 
-  Runs artifact verification inside the Lean evaluator (via `#eval`).
+  Runs the bundled `--example` verification inside the Lean evaluator (via
+  `#eval`). This is a fallback for environments where invoking the native
+  `lake exe matcli-verify` binary is inconvenient (e.g. some macOS dyld
+  setups). The native executable is the primary entry point; prefer:
 
-  This avoids relying on a native `lake exe` binary, which can trip macOS dyld
-  issues in some environments.
+    lake exe matcli-verify --example
 -/
 import VerifyMain
 
 def run : IO Unit := do
-  let code ← main []
+  let code ← main ["--example"]
   if code = 0 then
     pure ()
   else

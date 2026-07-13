@@ -49,8 +49,8 @@ def conflicting : Verdict α -> Verdict α -> Prop
 /--
 Conflicting verdict pairs, but compared "up to" an action normalization function.
 
-This is the key hook for action refinement (e.g. treating `Deliver.Cesarean` as a kind of `Deliver`)
-without hardcoding clinical knowledge into the kernel: the kernel just consumes `norm`.
+This is the key hook for action refinement (e.g. treating `Pay.Card` as a kind of `Pay`)
+without hardcoding domain knowledge into the kernel: the kernel just consumes `norm`.
 -/
 def conflictingOn (norm : α → α) : Verdict α → Verdict α → Prop
   | .Obligated a1, .Rejected a2 => norm a1 = norm a2

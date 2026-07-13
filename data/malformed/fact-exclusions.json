@@ -1,0 +1,6 @@
+{
+  "notes": "Group references undeclared fact 'D'.",
+  "groups": [
+    { "facts": ["A", "D"] }
+  ]
+}

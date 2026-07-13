@@ -1,0 +1,21 @@
+{
+  "version": "1.0",
+  "domain": "malformed-example",
+  "notes": "Deliberately broken ruleset used to demonstrate well-formedness checks. Do not use as a template.",
+  "facts": ["A"],
+  "actions": ["X"],
+  "rules": [
+    {
+      "id": "BAD-0001",
+      "premises": ["A", "B"],
+      "out": { "kind": "Obligated", "action": "Y" },
+      "source": "premise 'B' and action 'Y' are undeclared"
+    },
+    {
+      "id": "BAD-0002",
+      "premises": ["A"],
+      "out": { "kind": "Maybe", "action": "X" },
+      "source": "verdict kind 'Maybe' is illegal"
+    }
+  ]
+}

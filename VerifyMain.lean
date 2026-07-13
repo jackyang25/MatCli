@@ -1,18 +1,22 @@
 /-
   VerifyMain
 
-  Small CLI entry point for prototyping artifact verification.
+  CLI entry point: check a ruleset against the kernel safety invariants.
 
   Usage:
-    lake exe matcli-verify
-    lake exe matcli-verify <rules.json> <incompatible.json> <infeasible.json> [fact-exclusions.json]
+    matcli-verify --rules R --incompat I --infeasible F [--exclusions E]
+    matcli-verify --example
+    matcli-verify --help
 
-  Output format (stdout, one line per invariant):
+  Output (stdout, one line per invariant):
     PASS no_contradictory_verdicts
     PASS no_incompatible_obligations
     FAIL ought_implies_can
+
+  Exits nonzero if any invariant fails (suitable for CI gating).
 -/
 import MatCli.Artifacts.RulesetLoader
+import MatCli.Artifacts.Validate
 import MatCli.Runtime.Verifier
 import MatCli.Runtime.InvariantChecks
 import MatCli.Runtime.ActionAlgebraLoader
@@ -22,21 +26,85 @@ import MatCli.Runtime.FactConstraintsLoader
 open MatCli.Artifacts
 open MatCli.Runtime
 
-def defaultRulesPath : System.FilePath := "data/rules/obstetrics-v1.0.json"
-def defaultIncompatPath : System.FilePath := "data/actions/incompatible-v1.0.json"
-def defaultInfeasPath : System.FilePath := "data/infeasibility/infeasible-v1.0.json"
-def defaultExclusionsPath : Option System.FilePath := some "data/constraints/fact-exclusions-v1.0.json"
+/-- Paths to the bundled, domain-neutral sample artifacts (`--example`). -/
+def examplePaths : System.FilePath × System.FilePath × System.FilePath × System.FilePath :=
+  ( "data/example/rules.json"
+  , "data/example/incompatible.json"
+  , "data/example/infeasible.json"
+  , "data/example/fact-exclusions.json" )
 
-def main (args : List String) : IO UInt32 := do
-  let (rulesPath, incompatPath, infeasPath, exclusionsPath) :=
-    match args with
-    | [r, i, f, e] =>
-      (System.FilePath.mk r, System.FilePath.mk i, System.FilePath.mk f, some (System.FilePath.mk e))
-    | [r, i, f] =>
-      (System.FilePath.mk r, System.FilePath.mk i, System.FilePath.mk f, (none : Option System.FilePath))
-    | _ =>
-      (defaultRulesPath, defaultIncompatPath, defaultInfeasPath, defaultExclusionsPath)
+def usage : String :=
+"matcli-verify — check a ruleset against the kernel safety invariants.
 
+USAGE:
+  matcli-verify --rules R --incompat I --infeasible F [--exclusions E]
+  matcli-verify --example
+  matcli-verify --help
+
+OPTIONS:
+  --rules       R   ruleset JSON                       (required)
+  --incompat    I   incompatibility-table JSON         (required)
+  --infeasible  F   infeasibility-table JSON           (required)
+  --exclusions  E   fact-exclusions JSON               (optional)
+  --example         run the bundled neutral sample under data/example/
+  --help, -h        show this help
+
+Prints one PASS/FAIL line per invariant; exits nonzero if any fails."
+
+structure Opts where
+  rules : Option System.FilePath := none
+  incompat : Option System.FilePath := none
+  infeasible : Option System.FilePath := none
+  exclusions : Option System.FilePath := none
+  useExample : Bool := false
+  help : Bool := false
+
+/-- Parse argv into `Opts`, or return an error message. -/
+def parseArgs : List String → Except String Opts
+  | [] => .ok {}
+  | "--help" :: _ | "-h" :: _ => .ok { help := true }
+  | "--example" :: rest => do let o ← parseArgs rest; .ok { o with useExample := true }
+  | "--rules" :: v :: rest => do let o ← parseArgs rest; .ok { o with rules := some v }
+  | "--incompat" :: v :: rest => do let o ← parseArgs rest; .ok { o with incompat := some v }
+  | "--infeasible" :: v :: rest => do let o ← parseArgs rest; .ok { o with infeasible := some v }
+  | "--exclusions" :: v :: rest => do let o ← parseArgs rest; .ok { o with exclusions := some v }
+  | flag :: [] => .error s!"missing value for '{flag}' (or unknown flag)"
+  | other :: _ => .error s!"unknown argument: '{other}'"
+
+/-- Resolve parsed options into concrete artifact paths. -/
+def resolvePaths (o : Opts) :
+    Except String (System.FilePath × System.FilePath × System.FilePath × Option System.FilePath) :=
+  if o.useExample then
+    if o.rules.isSome || o.incompat.isSome || o.infeasible.isSome || o.exclusions.isSome then
+      .error "--example cannot be combined with --rules/--incompat/--infeasible/--exclusions"
+    else
+      let (r, i, f, e) := examplePaths
+      .ok (r, i, f, some e)
+  else
+    match o.rules, o.incompat, o.infeasible with
+    | some r, some i, some f => .ok (r, i, f, o.exclusions)
+    | _, _, _ =>
+      .error "missing required arguments: --rules, --incompat and --infeasible are all required (or use --example)"
+
+/-- Parse the artifacts and return well-formedness errors (empty means well-formed). -/
+def validateArtifacts
+    (rulesPath incompatPath infeasPath : System.FilePath)
+    (exclusionsPath : Option System.FilePath) : IO (List String) := do
+  let rs ← parseJsonFile RulesetJson rulesPath
+  let inc ← parseJsonFile IncompatibilityJson incompatPath
+  let inf ← parseJsonFile InfeasibilityJson infeasPath
+  let fe : FactExclusionsJson ← do
+    match exclusionsPath with
+    | some p =>
+      let found ← p.pathExists
+      if found then parseJsonFile FactExclusionsJson p else pure { groups := [] }
+    | none => pure { groups := [] }
+  pure (MatCli.Artifacts.validateAll rs inc inf fe)
+
+/-- Run the three invariant checks over the resolved artifacts. -/
+def runVerification
+    (rulesPath incompatPath infeasPath : System.FilePath)
+    (exclusionsPath : Option System.FilePath) : IO UInt32 := do
   let (rsMeta, rules) ← loadRuleset rulesPath
   let algB ← MatCli.Runtime.loadActionAlgebraB incompatPath infeasPath
 
@@ -78,3 +146,29 @@ def main (args : List String) : IO UInt32 := do
   IO.println s!"{if ok then "OK" else "FAIL"}: invariants checked for {factSets.length} fact-sets ({excluded} excluded by constraints) (ruleset {rsMeta.domain} v{rsMeta.version})."
 
   pure (if ok then 0 else 1)
+
+def main (args : List String) : IO UInt32 := do
+  match parseArgs args with
+  | .error msg => do
+    IO.eprintln s!"error: {msg}\n"
+    IO.eprintln usage
+    pure 2
+  | .ok o =>
+    if o.help || args.isEmpty then
+      IO.println usage
+      pure (if args.isEmpty then 2 else 0)
+    else
+      match resolvePaths o with
+      | .error msg => do
+        IO.eprintln s!"error: {msg}\n"
+        IO.eprintln usage
+        pure 2
+      | .ok (r, i, f, e) => do
+        let errs ← validateArtifacts r i f e
+        if errs.isEmpty then
+          runVerification r i f e
+        else do
+          IO.eprintln s!"error: artifacts are not well-formed ({errs.length} problem(s)):"
+          for msg in errs do
+            IO.eprintln s!"  - {msg}"
+          pure 3

@@ -1,9 +1,25 @@
 name = "matcli"
 version = "0.1.0"
-defaultTargets = ["MatCli"]
+defaultTargets = ["MatCli", "matcli-verify"]
 
+# The library. `import MatCli` gives the trusted kernel only (pure, no IO);
+# the authoring, artifacts, and runtime layers are separate imports.
+#
+# Worked examples under `MatCli.Examples.*` are intentionally NOT part of this
+# glob, so `lake build` never compiles/executes demo `#eval`s. Check an example
+# directly with:  lake env lean MatCli/Examples/ObstetricsDemo.lean
 [[lean_lib]]
 name = "MatCli"
+globs = [
+  "MatCli",
+  "MatCli.Types.+",
+  "MatCli.Derivation.+",
+  "MatCli.Invariants.+",
+  "MatCli.Certificate.+",
+  "MatCli.Authoring.+",
+  "MatCli.Artifacts.+",
+  "MatCli.Runtime.+",
+]
 
 [[lean_exe]]
 name = "matcli-verify"

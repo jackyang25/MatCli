@@ -1,0 +1,7 @@
+{
+  "version": "1.0",
+  "notes": "Incompatibility table: action pairs that may never both be Obligated.",
+  "pairs": [
+    { "a": "Approve", "b": "Deny" }
+  ]
+}

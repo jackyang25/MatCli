@@ -1,0 +1,6 @@
+{
+  "notes": "Fact-exclusions table: groups of mutually exclusive facts. At most one member of each group may hold in a valid fact set.",
+  "groups": [
+    { "facts": ["Amount.Low", "Amount.High"] }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "version": "1.0",
+  "domain": "example",
+  "notes": "Domain-neutral sample ruleset. A generic request-approval domain used to demonstrate the kernel end-to-end; not tied to any real application.",
+  "facts": [
+    "Amount.Low",
+    "Amount.High",
+    "Request.Verified",
+    "Request.Flagged"
+  ],
+  "actions": [
+    "Approve",
+    "Review",
+    "Escalate",
+    "Deny"
+  ],
+  "rules": [
+    {
+      "id": "EX-0001",
+      "premises": ["Request.Verified"],
+      "out": { "kind": "Allowed", "action": "Review" },
+      "source": "baseline: a verified request may be reviewed"
+    },
+    {
+      "id": "EX-0002",
+      "premises": ["Amount.High"],
+      "out": { "kind": "Obligated", "action": "Approve" },
+      "source": "general rule for high-amount requests"
+    },
+    {
+      "id": "EX-0003",
+      "premises": ["Request.Flagged"],
+      "out": { "kind": "Rejected", "action": "Approve" },
+      "source": "flagged requests may not be approved"
+    },
+    {
+      "id": "EX-0004",
+      "premises": ["Amount.High", "Request.Flagged"],
+      "out": { "kind": "Obligated", "action": "Escalate" },
+      "source": "high-amount AND flagged: escalate"
+    },
+    {
+      "id": "EX-0005",
+      "premises": ["Amount.High", "Request.Flagged"],
+      "out": { "kind": "Rejected", "action": "Approve" },
+      "source": "more specific than EX-0002: overrides the approve obligation, resolving the conflict via specificity shadowing"
+    }
+  ]
+}

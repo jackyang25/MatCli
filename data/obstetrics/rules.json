@@ -4,6 +4,7 @@
   "notes": "Illustrative placeholder rules for development/testing. Not clinical advice.",
   "facts": [
     "DxAttr.Preeclampsia.Severe",
+    "Ctx.GA<34w",
     "Ctx.GA>=34w",
     "Fact.PlacentaPrevia",
     "FetalStatus.Reassuring",

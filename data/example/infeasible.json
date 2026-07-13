@@ -1,0 +1,5 @@
+{
+  "version": "1.0",
+  "notes": "Infeasibility table: each entry fires when its premises are a subset of the fact set, making the action infeasible. Empty here: every action is feasible by default.",
+  "entries": []
+}

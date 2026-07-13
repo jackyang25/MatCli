@@ -2,7 +2,7 @@
   MatCli.Types.FactConstraints
 
   Mutual exclusion constraints on facts: groups of facts where at most
-  one can be true for any valid patient state.
+  one can be true for any valid input state.
 
   This narrows the domain of quantification for invariant proofs from
   "all fact subsets" to "all *valid* fact subsets".

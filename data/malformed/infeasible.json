@@ -1,0 +1,7 @@
+{
+  "version": "1.0",
+  "notes": "Entry references undeclared action 'Q' and undeclared fact 'C'.",
+  "entries": [
+    { "action": "Q", "premises": ["C"] }
+  ]
+}
