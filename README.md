@@ -178,7 +178,3 @@ exclusions remove invalid states. This favors a small, auditable verified
 algorithm over unproved optimization.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the layer and proof model.
-
-## License
-
-MIT, see [LICENSE](LICENSE).
