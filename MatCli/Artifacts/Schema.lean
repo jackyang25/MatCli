@@ -1,7 +1,7 @@
 /-
   MatCli.Artifacts.Schema
 
-  Data format definitions for versioned clinical data artifacts
+  Data format definitions for versioned data artifacts
   (rules, incompatibility tables, infeasibility tables, fact exclusion groups).
 -/
 
@@ -11,11 +11,14 @@ namespace MatCli.Artifacts
 
 open Lean
 
+/-- Artifact schema version accepted by the current loader. -/
+def artifactSchemaVersion : String := "1.0"
+
 /-!
 These schema types define the JSON artifact formats under `data/`.
 
-They are intentionally minimal and stringly-typed so we can prototype quickly.
-The kernel remains parametric; a loader layer maps these strings to concrete IDs.
+The external format uses string identifiers. `Artifacts.Bundle` converts these
+records once into the generic, typed verification contract.
 -/
 
 structure VerdictJson where
@@ -66,7 +69,9 @@ structure FactExclusionGroupJson where
 deriving FromJson, Repr
 
 structure FactExclusionsJson where
+  version : String
   groups : List FactExclusionGroupJson := []
+  notes : Option String := none
 deriving FromJson, Repr
 
 end MatCli.Artifacts

@@ -1,0 +1,7 @@
+{
+  "version": "1.0",
+  "notes": "References action 'Z' that the ruleset does not declare.",
+  "pairs": [
+    { "a": "X", "b": "Z" }
+  ]
+}

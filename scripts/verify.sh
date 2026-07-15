@@ -1,20 +1,29 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# verify.sh — Load versioned clinical data and run invariant proofs.
+# verify.sh — Build MatCli and verify one complete rule-system contract.
+#
+# Usage:
+#   scripts/verify.sh                        # runs the bundled --example sample
+#   scripts/verify.sh --rules R --incompat I --infeasible F [--exclusions E]
+#
+# Any arguments are forwarded verbatim to `matcli-verify`.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-
-echo "=== MatCli: Build-time verification ==="
-echo "Project root: $PROJECT_ROOT"
-
 cd "$PROJECT_ROOT"
 
-echo "Building Lean library..."
+echo "=== MatCli: build ==="
 lake build
 
-echo "Running artifact verifier..."
-lake env lean VerifyScript.lean
+echo "=== MatCli: verify ==="
+# Run through the Lean interpreter (works everywhere, including macOS setups
+# where the native `lake exe` binary hits a dyld segment-flag error). App
+# arguments go after `--` so Lean does not interpret them as its own flags.
+if [ "$#" -eq 0 ]; then
+  lake env lean --run VerifyMain.lean -- --example
+else
+  lake env lean --run VerifyMain.lean -- "$@"
+fi
 
-echo "=== Verification completed ==="
+echo "=== done ==="

@@ -1,10 +1,9 @@
 /-
   MatCli.Artifacts
 
-  Optional artifact layer: JSON schema definitions and loaders for versioned data.
+  Optional JSON/IO boundary for loading bundles and projecting reports.
 -/
 
 import MatCli.Artifacts.Schema
-import MatCli.Artifacts.RulesetLoader
-import MatCli.Artifacts.ActionAlgebraLoader
-import MatCli.Artifacts.FactConstraintsLoader
+import MatCli.Artifacts.Bundle
+import MatCli.Artifacts.Report

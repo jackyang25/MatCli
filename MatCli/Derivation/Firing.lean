@@ -2,7 +2,7 @@
   MatCli.Derivation.Firing
 
   Rule firing: a rule fires iff its premises are a subset
-  of the runtime fact set (P ⊆ F).
+  of the current fact state (P ⊆ F).
 -/
 
 import MatCli.Types.FactSet
@@ -16,14 +16,14 @@ universe u v
 variable {Fact : Type u} {Action : Type v}
 
 /--
-Premise satisfaction: every premise token appears in the runtime fact list.
+Premise satisfaction: every premise token appears in the fact state.
 
 Note: this is a logical (`Prop`) subset relation, not a computable check.
 -/
 def PremisesHold (P F : FactSet Fact) : Prop :=
   MatCli.Types.FactSet.Subset P F
 
-/-- A rule fires iff its premises hold in the runtime fact set. -/
+/-- A rule fires iff its premises hold in the fact state. -/
 def Fires (r : Rule Fact Action) (F : FactSet Fact) : Prop :=
   PremisesHold r.premises F
 

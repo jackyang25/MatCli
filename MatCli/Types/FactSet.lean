@@ -11,19 +11,13 @@ namespace MatCli.Types
 
 universe u
 
-/-- Runtime fact set / premise set for a given `Fact` type (set semantics, list representation). -/
+/-- Fact state or premise set with list representation and set semantics. -/
 abbrev FactSet (Fact : Type u) : Type u := List Fact
 
 namespace FactSet
 
-/-- Membership predicate. -/
-abbrev Mem {Fact : Type u} (f : Fact) (F : FactSet Fact) : Prop := f ∈ F
-
 /-- Subset predicate (`P ⊆ F`). -/
 abbrev Subset {Fact : Type u} (P F : FactSet Fact) : Prop := List.Subset P F
-
-/-- Union of fact sets (`P ∪ Q`) under set semantics. -/
-def union {Fact : Type u} (P Q : FactSet Fact) : FactSet Fact := P ++ Q
 
 end FactSet
 end MatCli.Types

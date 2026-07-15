@@ -1,10 +1,23 @@
 name = "matcli"
-version = "0.1.0"
-defaultTargets = ["MatCli"]
+version = "0.2.0"
+defaultTargets = ["MatCli", "matcli-verify"]
 
+# `import MatCli` provides the pure contract, exhaustive checker, and correctness
+# theorem. `MatCli.Artifacts` is the only IO-facing adapter.
 [[lean_lib]]
 name = "MatCli"
+globs = [
+  "MatCli",
+  "MatCli.Types.+",
+  "MatCli.Derivation.+",
+  "MatCli.Verification.+",
+  "MatCli.Artifacts.+",
+]
 
 [[lean_exe]]
 name = "matcli-verify"
 root = "VerifyMain"
+
+[[lean_exe]]
+name = "matcli-tests"
+root = "Tests"

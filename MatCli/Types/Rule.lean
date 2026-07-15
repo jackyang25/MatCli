@@ -15,12 +15,14 @@ namespace MatCli.Types
 -/
 universe u v
 
-/--
-A hyperedge rule with finite premises.
-`premises` is represented as a list in this initial scaffold.
--/
+/-- A traceable hyperedge rule with finite premises and one verdict. -/
 structure Rule (Fact : Type u) (Action : Type v) where
+  /-- Stable consumer-facing identifier. -/
+  id : String := ""
+  /-- Optional source citation or policy reference. -/
+  source : Option String := none
   premises : FactSet Fact
   out : Verdict Action
+deriving DecidableEq, Repr
 
 end MatCli.Types
