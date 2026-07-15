@@ -1,139 +1,158 @@
 # MatCli
 
-Formally verified kernel for rule-based decision systems, written in Lean 4.
+MatCli is a Lean 4 package for mechanically verifying finite rule systems.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Lean 4](https://img.shields.io/badge/Lean-4_(v4.15.0)-blue.svg)](https://lean-lang.org/)
-[![Lake](https://img.shields.io/badge/build-Lake-lightgrey.svg)](https://github.com/leanprover/lake)
+A verification bundle contains its declared facts and actions, rules, fact
+exclusions, action incompatibilities, and infeasibility conditions. MatCli
+checks structural integrity and three safety requirements across every valid
+combination of declared facts.
 
----
+## Verified Contract
 
-MatCli takes a **ruleset** — a set of `{facts} → {verdict}` rules — together with a
-few **axiom tables**, and checks that it satisfies three safety invariants. The
-kernel is a pure Lean specification, **parametric in the `Fact` and `Action`
-types**: no domain (clinical, financial, or otherwise) is baked in. Any domain is
-supplied as data.
+For a bundle `bundle`, the public checker and theorem are:
 
-## The three phases
+```lean
+MatCli.Verification.verify bundle
 
-| Phase | What happens | Where |
-|-------|--------------|-------|
-| **1. Compile** | Build the trusted kernel, the JSON loaders, and the Bool-backed runtime checker. | `lake build` |
-| **2. Author** | Humans write rules and axiom tables as JSON artifacts. The authoring layer specifies conflict detection, rule-admission paths, and option generation. | `data/…`, `import MatCli.Authoring` |
-| **3. Verify** | Run the three invariants over the ruleset; nonzero exit on failure (CI-gateable). | `matcli-verify` |
-
-## Safety invariants
-
-| # | Invariant | Statement |
-|---|-----------|-----------|
-| 1 | No contradiction | `Obligated(a)` and `Rejected(a)` never co-derive; nor do `Allowed(a)` and `Rejected(a)` |
-| 2 | No incompatible obligations | Two actions marked incompatible are never both `Obligated` |
-| 3 | Ought implies can | `Obligated(a)` never triggers an infeasibility entry |
-
-Verdicts are `Obligated`, `Allowed`, `Disallowed`, `Rejected`. When multiple rules
-co-fire, a **more specific rule** (a strict superset of premises, same action)
-shadows the more general one — so conflicts can be resolved by specificity.
-
-## Repository layout
-
-```
-MatCli.lean            Library root — `import MatCli` = trusted kernel only (pure, no IO)
-MatCli/
-├── Types/             FactSet, Rule, Verdict, ActionAlgebra, FactConstraints
-├── Derivation/        Firing, Specificity/Shadowing, Derive
-├── Invariants/        NoContradiction, NoIncompatible, OughtImpliesCan, InvariantSpec
-├── Certificate/       Accept/Reject predicate
-├── Authoring.lean     `import MatCli.Authoring` — conflict detection, admission paths, options
-├── Artifacts/         `import MatCli.Artifacts` — JSON schema + loaders (IO)
-├── Runtime/           `import MatCli.Runtime` — Bool-backed checker + soundness bridges (IO)
-└── Examples/          Worked examples (not built by default)
-
-data/
-├── example/           Domain-neutral sample ruleset + axiom tables
-└── obstetrics/        A clinical illustration (one example among many)
-
-VerifyMain.lean        CLI entry point (matcli-verify)
-scripts/verify.sh      Build + verify wrapper
-docs/ARCHITECTURE.md   Design, trust boundary, and JSON artifact schema
+MatCli.Verification.Soundness.verify_iff_contract :
+  (MatCli.Verification.verify bundle).passed = true ↔
+    MatCli.Verification.ContractHolds bundle
 ```
 
-## Build
+`ContractHolds bundle` means:
+
+- Every rule and axiom entry references declared facts and actions.
+- The quantified state domain is every declared-fact combination respecting exclusions.
+- No valid state derives contradictory verdicts.
+- No valid state obligates incompatible actions.
+- No valid state obligates an infeasible action.
+
+The checker enumerates the full finite fact space internally. Its correctness
+theorem has no external coverage or Bool/Prop agreement assumptions, and proves
+both soundness and completeness.
+
+This is a scoped guarantee: MatCli proves every requirement represented by
+`ContractHolds`; it does not claim correctness for requirements that were not
+formalized.
+
+## Interaction Model
+
+The package has one semantic input, one executable result, and one proof-level
+output:
+
+```text
+Verification.Bundle
+        │
+        ▼
+Verification.verify
+        │
+        ▼
+Verification.Report ── passed = true ──▶ ContractHolds
+```
+
+The JSON adapter follows the same path:
+
+```text
+Artifacts.Paths ── loadBundle ──▶ LoadedBundle.bundle ── verify ──▶ Report
+```
+
+The Prop definitions and executable checker consume the same bundle value.
+There are no parallel runtime algebra or constraint models to synchronize.
+
+## Safety Requirements
+
+| Requirement | Meaning |
+|---|---|
+| `noContradiction` | `Obligated(a)` and `Rejected(a)` never co-derive; neither do `Allowed(a)` and `Rejected(a)` |
+| `noIncompatibleObligations` | Actions declared incompatible are never both obligated |
+| `oughtImpliesCan` | An obligated action never matches an infeasibility condition |
+
+When rules with conflicting verdicts target the same action, a firing rule with
+a strict superset of premises shadows the more general rule.
+
+## Build And Run
 
 ```bash
 lake build
-```
-
-## Verify
-
-Run the bundled domain-neutral sample:
-
-```bash
-scripts/verify.sh
-# equivalently:
 lake env lean --run VerifyMain.lean -- --example
 ```
 
-Run your own ruleset:
+Expected example output:
+
+```text
+PASS well_formed
+PASS no_contradictory_verdicts
+PASS no_incompatible_obligations
+PASS ought_implies_can
+OK: checked 12 admissible states (ruleset example v1.0).
+```
+
+Verify another bundle:
 
 ```bash
-scripts/verify.sh --rules R.json --incompat I.json --infeasible F.json [--exclusions E.json]
+lake env lean --run VerifyMain.lean -- \
+  --rules rules.json \
+  --incompat incompatible.json \
+  --infeasible infeasible.json \
+  --exclusions fact-exclusions.json
 ```
 
-`--rules`, `--incompat`, and `--infeasible` are required (or use `--example`);
-`--exclusions` is optional. Any argument set forwards to `matcli-verify`.
+`scripts/verify.sh` builds the project and forwards arguments to the same CLI.
 
-Before the invariant sweep, the artifacts are checked for **well-formedness**
-(every referenced action/fact is declared; verdict kinds are legal). Malformed
-input is reported up front rather than silently mis-verified — see
-`data/malformed/` for a worked failure.
+On macOS installations where Lean's generated native binary triggers a dyld
+`SG_READ_ONLY` segment error, use the interpreter command above or
+`scripts/verify.sh`. The verifier and proof build are unaffected.
 
-Exit codes: `0` all invariants hold · `1` an invariant failed · `2` bad
-arguments · `3` artifacts not well-formed.
+Exit codes are `0` for a verified contract, `1` for a safety failure, `2` for
+invalid arguments, and `3` for malformed or structurally invalid artifacts.
 
-> **Note on the native binary.** `lake exe matcli-verify …` also works, but on some
-> macOS setups the native binary hits a dyld `SG_READ_ONLY` segment error. The
-> interpreter form above (`lake env lean --run …`) works everywhere; that is what
-> `scripts/verify.sh` uses.
+## Package Structure
 
-## Bring your own ruleset
+```text
+MatCli.lean                       Pure package entry point
+MatCli/
+├── Types/                        FactSet, Verdict, Rule, FactConstraints
+├── Derivation/                   Firing, specificity, shadowing, derivation
+├── Verification/
+│   ├── Contract.lean             Bundle, admissibility, safety contract
+│   ├── Checker.lean              Exhaustive checker and Report
+│   └── Soundness.lean            Correctness proof and final equivalence
+└── Artifacts/
+    ├── Schema.lean               External JSON records
+    └── Bundle.lean               Single JSON-to-Bundle adapter
 
-Four JSON artifacts drive verification. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-for the full schema; the short version:
+MatCli/Artifacts.lean             IO adapter entry point
+VerifyMain.lean                   Thin CLI
+```
 
-- **Ruleset** (`--rules`): `{ version, domain, facts[], actions[], rules[] }`, where each
-  rule is `{ id, premises[], out: { kind, action } }` and `kind ∈ {Obligated, Allowed, Disallowed, Rejected}`.
-- **Incompatibility table** (`--incompat`): `{ pairs: [{ a, b }] }` — action pairs that may never both be `Obligated`.
-- **Infeasibility table** (`--infeasible`): `{ entries: [{ action, premises[] }] }` — an action is infeasible when some entry's premises are a subset of the fact set. Empty means everything is feasible.
-- **Fact-exclusions table** (`--exclusions`, optional): `{ groups: [{ facts[] }] }` — at most one fact per group may hold in a valid fact set.
-
-Facts and actions are arbitrary strings; MatCli imposes no ontology.
-
-## Using as a library
+Library use requires one import:
 
 ```lean
-import MatCli              -- trusted kernel only (pure, no IO)
-import MatCli.Authoring    -- + conflict detection, admission paths, option generation
-import MatCli.Artifacts    -- + JSON schema types and loaders
-import MatCli.Runtime      -- + Bool-backed checker and soundness bridges
+import MatCli
 ```
 
-As a Lake dependency:
+JSON loading is the only optional boundary:
 
-```toml
-[[require]]
-name = "matcli"
-git = "https://github.com/jackyang25/matcli.git"
+```lean
+import MatCli.Artifacts
 ```
 
-## Trust boundary
+## Finite-State Cost
 
-The kernel (`Types`, `Derivation`, `Invariants`, `Certificate`) is pure, parametric,
-and free of `sorry`/`axiom`. The `Runtime` layer provides Bool-backed, executable
-checkers; `Runtime/Soundness.lean` bridges the derivation/acceptance layer to the
-kernel specifications. Connecting the three **invariant** checks to their Prop-level
-specifications (`noContradictionB_sound`, etc.) is in progress — see
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+Verification is exhaustive and therefore checks up to `2^n` states for `n`
+declared facts, before exclusions remove invalid states. This is intentional:
+the current package favors a small, auditable verified algorithm. Large domains
+will require a separately verified symbolic or reduced-state strategy.
+
+## Trust Boundary
+
+The contract, checker, enumeration coverage, derivation reflection, and final
+correctness theorem are pure Lean using Std only. The source contains no `sorry`,
+`admit`, or custom axioms. JSON parsing and terminal output stay in the artifact
+and CLI boundary.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the proof and layer model.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).

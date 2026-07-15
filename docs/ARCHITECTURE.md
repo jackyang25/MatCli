@@ -1,155 +1,141 @@
 # MatCli Architecture
 
-MatCli is a formally verified kernel for rule-based decision systems. This
-document describes the three-phase model, the layering and trust boundary, the
-JSON artifact schema, and the known verification gap.
+MatCli verifies one closed, finite rule-system contract. The architecture is
+organized around a single semantic value rather than parallel specification and
+runtime models.
 
-## Design goals
+## Public Contract
 
-- **Domain-agnostic.** The kernel is parametric in `Fact` and `Action`. No
-  ontology is baked in; every domain arrives as data.
-- **Reusable / decoupled.** A consumer can depend on the trusted kernel alone,
-  supply their own ruleset and axiom tables, and run verification with no code
-  changes.
-- **Sound by construction.** The kernel is a pure Lean specification with no
-  `sorry` and no custom axioms.
+`MatCli.Verification.Bundle Fact Action` contains:
 
-## The three phases
+- `declaredFacts`
+- `declaredActions`
+- `rules`
+- `constraints` containing fact-exclusion groups
+- `incompatibilities`
+- `infeasibilities`
 
-```
-        ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-        │ 1. COMPILE   │ ──▶ │ 2. AUTHOR    │ ──▶ │ 3. VERIFY    │
-        │ kernel +     │     │ rules +      │     │ 3 invariants │
-        │ loader +     │     │ axiom tables │     │ over ruleset │
-        │ runtime      │     │ (JSON)       │     │ (CI-gateable)│
-        └──────────────┘     └──────────────┘     └──────────────┘
-```
+The complete Prop-level conclusion is
+`MatCli.Verification.ContractHolds bundle`. It contains two obligations:
 
-1. **Compile** — `lake build` builds the trusted kernel (pure spec), the JSON
-   loaders (`MatCli.Artifacts`), and the Bool-backed runtime checker
-   (`MatCli.Runtime`).
-2. **Author** — humans write a ruleset and three axiom tables as JSON artifacts.
-   The authoring layer (`MatCli.Authoring`) specifies, at the proof level, the
-   three authoring capabilities: conflict detection, rule-admission paths, and
-   option generation.
-3. **Verify** — `matcli-verify` first runs a **well-formedness** pass over the
-   artifacts (`MatCli.Artifacts.Validate`: every referenced action/fact is
-   declared, verdict kinds are legal), then derives verdicts for each fact set
-   and checks the three safety invariants, exiting nonzero on any failure.
-   Well-formedness lints are structural checks on the input, distinct from the
-   safety invariants.
+1. `WellFormed bundle`: every rule and axiom reference is declared.
+2. Every `bundle.Admissible facts` state satisfies `StateSafety bundle facts`.
 
-## Layering and imports
+A state is admissible when it is a subset of `declaredFacts` and satisfies all
+fact exclusions. `StateSafety` groups the three named safety requirements:
+no contradictory verdicts, no incompatible obligations, and ought-implies-can.
 
-Imports flow one way; the kernel never depends on IO.
+## One Verification Flow
 
-```
-MatCli            (kernel)      pure Prop/data — Types, Derivation, Invariants, Certificate
-  ▲
-MatCli.Authoring  (optional)    pure analysis predicates over rulesets
-MatCli.Artifacts  (optional)    JSON schema + loaders            ── IO
-MatCli.Runtime    (optional)    Bool checkers + soundness bridge ── IO, depends on Artifacts
+```text
+                         pure, generic, mechanically checked
+┌──────────────────────────────────────────────────────────────────────┐
+│ Verification.Bundle                                                 │
+│        │                                                             │
+│        ├──▶ Derivation semantics: Fires / Shadowed / Derive          │
+│        │                                                             │
+│        └──▶ Verification.verify ──▶ Verification.Report              │
+│                                      │                               │
+│                                      │ passed = true                 │
+│                                      ▼                               │
+│                                ContractHolds                         │
+│                    (`Soundness.verify_iff_contract`)                 │
+└──────────────────────────────────────────────────────────────────────┘
+
+                         external IO adapter
+┌──────────────────────────────────────────────────────────────────────┐
+│ Artifacts.Paths ──▶ Artifacts.loadBundle ──▶ Verification.Bundle     │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
-- `import MatCli` yields the **trusted kernel only**. It pulls in no authoring,
-  artifacts, or runtime code, and no IO.
-- `MatCli.Runtime` depends on `MatCli.Artifacts` (never the reverse), so the
-  loader layer stays independent of the executable checker.
-- Worked examples under `MatCli.Examples.*` are excluded from the default build
-  (see `lakefile.toml`). Check one directly with
-  `lake env lean MatCli/Examples/ObstetricsDemo.lean`.
+`import MatCli` exposes the pure package. `import MatCli.Artifacts` adds the
+single JSON/IO adapter. The CLI performs no semantic checking of its own.
 
-## Trust boundary
+## Exhaustive Coverage
 
-The kernel is the trusted computing base:
+`Verification.Checker.allSubsets` enumerates every subset of the declared fact
+list. `admissibleStates` filters this list using the executable exclusion check.
 
-- `MatCli.Types`, `MatCli.Derivation`, `MatCli.Invariants`, `MatCli.Certificate`
-  are pure, parametric, and free of `sorry`/`axiom`.
-- `MatCli.Invariants.InvariantSpec.AllInvariants` bundles the three invariants as
-  the Prop-level specification.
+The correctness proof does not assume that enumeration is complete. It proves:
 
-The runtime is an **executable mirror**:
+- Filtering a declared fact list by any membership predicate produces an
+  element of `allSubsets`.
+- Every admissible list-represented state has a set-equivalent enumerated
+  representative.
+- Fact exclusions, rule firing, shadowing, derivation, and infeasibility are
+  preserved by set equivalence.
+- The Bool exclusion predicate agrees with `FactConstraints.valid`.
 
-- `MatCli.Runtime.InvariantChecks` defines `noContradictionB`,
-  `noIncompatibleObligationsB`, `oughtImpliesCanB` — the Bool checks the CLI runs.
-- `MatCli.Runtime.Soundness` proves the derivation/acceptance layer of the mirror
-  sound and complete against the kernel.
+Consequently, the finite `List.all` sweep covers every admissible state in the
+Prop contract, including states whose order or duplicate representation differs
+from the canonical enumerated state.
 
-### Known gap (in progress)
+## Correctness Proof
 
-The **invariant-level** soundness bridge is not yet complete: the Bool checks in
-`InvariantChecks` are not yet proven to imply the Prop invariants in
-`Invariants/*`. The missing lemmas are, schematically:
+`Verification.Soundness` establishes the result in four stages:
 
-```
-theorem noContradictionB_sound            : noContradictionB … = true → NoContradiction …
-theorem noIncompatibleObligationsB_sound  : noIncompatibleObligationsB … = true → NoIncompatibleObligations …
-theorem oughtImpliesCanB_sound            : oughtImpliesCanB … = true → OughtImpliesCan …
-```
+1. Bool/list primitives reflect membership and subset propositions.
+2. Executable firing, shadowing, and derived-verdict membership agree with
+   `Derive`.
+3. Structural and state checks correspond to their Prop definitions.
+4. Internal enumeration coverage lifts every checked state result to
+   `ContractHolds`.
 
-Relatedly, `FactConstraints.valid` is defined but not yet used to restrict the
-`∀ (F : FactSet)` quantifier in the invariant statements to *valid* fact sets.
-Until these land, the CLI's PASS/FAIL is an unverified computation with respect
-to the trusted specification.
+The final correctness theorem is:
 
-## JSON artifact schema
-
-All artifacts are stringly-typed; facts and actions are arbitrary strings. Field
-definitions live in `MatCli/Artifacts/Schema.lean`. Unknown fields are ignored.
-
-### Ruleset (`--rules`)
-
-```json
-{
-  "version": "1.0",
-  "domain": "example",
-  "facts":   ["Amount.High", "Request.Flagged"],
-  "actions": ["Approve", "Escalate"],
-  "rules": [
-    {
-      "id": "EX-0002",
-      "premises": ["Amount.High"],
-      "out": { "kind": "Obligated", "action": "Approve" },
-      "source": "optional provenance note"
-    }
-  ]
-}
+```lean
+theorem verify_iff_contract (bundle : Bundle Fact Action) :
+  (verify bundle).passed = true ↔ ContractHolds bundle
 ```
 
-`kind` ∈ `{ "Obligated", "Allowed", "Disallowed", "Rejected" }`. A rule *fires*
-when its `premises` are a subset of the fact set. When two rules co-fire on the
-same action, the one with the strictly larger premise set shadows the other.
+It has no caller-supplied well-formedness, action-coverage, algebra-agreement,
+or fact-set-coverage hypotheses. The forward direction prevents false passes;
+the reverse direction proves that a bundle satisfying the contract passes.
 
-### Incompatibility table (`--incompat`)
+## Semantic Roles
 
-```json
-{ "version": "1.0", "pairs": [ { "a": "Approve", "b": "Deny" } ] }
+The data categories have distinct roles:
+
+- Fact exclusions define the admissible state domain; they are not a fourth
+  safety requirement.
+- Incompatibility and infeasibility entries are axioms against which two safety
+  requirements are evaluated.
+- Rules and derivation define system behavior.
+- `WellFormed` establishes referential integrity before that behavior can be
+  certified.
+- `StateSafety` defines the behavioral guarantee.
+
+This separation keeps assumptions, semantics, and verified conclusions
+explicit without creating alternate entry points.
+
+## Artifact Boundary
+
+External artifacts remain split by data concern but enter the package
+through one value and one function:
+
+```lean
+structure Artifacts.Paths
+def Artifacts.loadBundle (paths : Paths) : IO LoadedBundle
 ```
 
-Action pairs that may never both be `Obligated` (invariant 2).
+The ruleset declares the finite fact/action universe. The other files contain
+incompatibility pairs, infeasibility conditions, and optional fact exclusions.
+Unknown verdict kinds fail during conversion; undeclared references make the
+verified report's `wellFormed` field false.
 
-### Infeasibility table (`--infeasible`)
+## Cost And Scope
 
-```json
-{ "version": "1.0", "entries": [ { "action": "Approve", "premises": ["Locked"] } ] }
-```
+The verified algorithm is exhaustive, with worst-case `2^n` states for `n`
+declared facts. Exclusions reduce the checked set but do not change the
+worst-case bound.
 
-An action is infeasible under a fact set when some entry's `premises` are a subset
-of it. Empty `entries` means every action is feasible (invariant 3).
+`ContractHolds` is comprehensive for its stated structural and safety
+requirements. Domain truth, policy completeness, unreachable-rule analysis,
+and other unstated requirements are outside this contract and require new,
+explicit properties before they can be claimed.
 
-### Fact-exclusions table (`--exclusions`, optional)
+## Trust Boundary
 
-```json
-{ "groups": [ { "facts": ["Amount.Low", "Amount.High"] } ] }
-```
-
-At most one fact per group may hold in a *valid* fact set; fact sets violating a
-group are excluded from verification.
-
-## Sample data
-
-- `data/example/` — a domain-neutral request-approval sample. It exercises
-  specificity shadowing (rule `EX-0005` overrides `EX-0002`) and passes all three
-  invariants. Run with `--example`.
-- `data/obstetrics/` — a clinical illustration, one example among many. Run with
-  explicit `--rules … --incompat … --infeasible … --exclusions …` paths.
+Types, derivation, the contract, checker, and soundness proof are pure Lean 4
+with Std only. JSON parsing and CLI output are outside the semantic kernel. No
+kernel module imports IO, JSON, or filesystem APIs.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# verify.sh — Build the kernel and run the invariant checks over a ruleset.
+# verify.sh — Build MatCli and verify one complete rule-system contract.
 #
 # Usage:
 #   scripts/verify.sh                        # runs the bundled --example sample

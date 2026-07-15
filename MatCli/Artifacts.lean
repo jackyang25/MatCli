@@ -1,11 +1,8 @@
 /-
   MatCli.Artifacts
 
-  Optional artifact layer: JSON schema definitions and loaders for versioned data.
+  Single JSON/IO adapter for building a verification bundle.
 -/
 
 import MatCli.Artifacts.Schema
-import MatCli.Artifacts.RulesetLoader
-import MatCli.Artifacts.ActionAlgebraLoader
-import MatCli.Artifacts.FactConstraintsLoader
-import MatCli.Artifacts.Validate
+import MatCli.Artifacts.Bundle

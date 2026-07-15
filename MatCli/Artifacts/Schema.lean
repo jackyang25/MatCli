@@ -14,8 +14,8 @@ open Lean
 /-!
 These schema types define the JSON artifact formats under `data/`.
 
-They are intentionally minimal and stringly-typed so we can prototype quickly.
-The kernel remains parametric; a loader layer maps these strings to concrete IDs.
+The external format uses string identifiers. `Artifacts.Bundle` converts these
+records once into the generic, typed verification contract.
 -/
 
 structure VerdictJson where
