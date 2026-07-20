@@ -1,6 +1,0 @@
-{
-  "version": "1.0",
-  "groups": [
-    { "facts": ["Ctx.GA<34w", "Ctx.GA>=34w"] }
-  ]
-}

@@ -1,5 +1,0 @@
-{
-  "version": "1.0",
-  "notes": "Infeasibility table: each entry fires when its premises are a subset of the patient's fact set, making the action infeasible. Everything else is feasible by default.",
-  "entries": []
-}

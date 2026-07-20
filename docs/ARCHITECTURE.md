@@ -210,6 +210,10 @@ Adding a new claimed requirement means extending the contract, executable
 checker, report, witnesses, and soundness proof together. This prevents a UI or
 loader feature from silently becoming an unproved semantic claim.
 
+Domain models and external-system adapters remain outside these layers. See
+[DOMAIN_INTEGRATION.md](DOMAIN_INTEGRATION.md) for their dependency boundary and
+release process.
+
 ## Source Layout
 
 ```text

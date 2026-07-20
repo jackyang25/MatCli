@@ -177,4 +177,6 @@ Exhaustive verification checks up to `2^n` states for `n` declared facts before
 exclusions remove invalid states. This favors a small, auditable verified
 algorithm over unproved optimization.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the layer and proof model.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the proof model and
+[docs/DOMAIN_INTEGRATION.md](docs/DOMAIN_INTEGRATION.md) for domain boundaries
+and integration steps.
