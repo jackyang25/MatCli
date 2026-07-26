@@ -1,116 +1,87 @@
 # MatCli
 
-MatCli is a Lean 4 package for mechanically verifying closed, finite rule
-systems. It uses Lean 4.15 and Std only.
+[![standard-readme compliant](https://img.shields.io/badge/readme%20style-standard-brightgreen.svg?style=flat-square)](https://github.com/RichardLitt/standard-readme)
 
-One `Verification.Bundle` contains the declared fact and action universe,
-rules, fact exclusions, incompatibility pairs, and infeasibility conditions.
-The pure `Verification.verify` function exhaustively checks that bundle and
-returns one typed `Verification.Report`.
+A Lean 4 package for mechanically verifying closed, finite rule systems.
 
-## What PASS Proves
+MatCli exhaustively checks a declared universe of facts, actions, rules, fact
+exclusions, incompatibilities, and infeasibility conditions. Its pure verifier
+returns one typed report, while an optional adapter loads JSON artifacts and
+emits stable human-readable or JSON output.
 
-For a bundle `bundle`, the package proves:
+## Table of Contents
 
-```lean
-MatCli.Verification.Soundness.verify_iff_contract :
-  (MatCli.Verification.verify bundle).passed = true ↔
-    MatCli.Verification.ContractHolds bundle
+- [Install](#install)
+- [Usage](#usage)
+  - [Library](#library)
+  - [CLI](#cli)
+- [Verification Contract](#verification-contract)
+- [Reports and Evidence](#reports-and-evidence)
+- [Documentation](#documentation)
+- [API](#api)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Install
+
+Install [Lean with `elan`](https://lean-lang.org/install/), then clone and build
+the repository:
+
+```sh
+git clone https://github.com/jackyang25/matcli.git
+cd matcli
+lake build
 ```
 
-`ContractHolds bundle` means:
+The repository pins Lean 4.15.0 in `lean-toolchain` and depends only on Lean's
+standard library.
 
-- Every rule, incompatibility, infeasibility, and exclusion reference is
-  declared.
-- Every subset of declared facts that respects the exclusion groups is checked.
-- No checked state derives an obligated/rejected or allowed/rejected conflict.
-- No checked state obligates both actions in an incompatibility pair.
-- No checked state obligates an action under a matching infeasibility condition.
+## Usage
 
-This guarantee is universal over the finite domain declared by the bundle. The
-checker does not sample premise sets and does not require a caller-supplied
-coverage assumption.
+### Library
 
-A PASS is comprehensive for this contract. It does not establish the real-world
-truth of input facts or constraint tables, policy completeness, rule
-reachability, or requirements that have not been formalized.
-
-## Package API
-
-Pure library use needs one import:
+Import `MatCli`, construct a `Verification.Bundle`, and run the pure verifier:
 
 ```lean
 import MatCli
 
-let report := MatCli.Verification.verify bundle
+open MatCli.Verification
+
+variable {Fact Action : Type}
+  [DecidableEq Fact] [DecidableEq Action]
+
+def verifyBundle (bundle : Bundle Fact Action) : Report Fact Action :=
+  verify bundle
 ```
 
-The JSON and filesystem boundary is optional:
+Import `MatCli.Artifacts` only when loading JSON artifacts or producing an
+integration report:
 
 ```lean
 import MatCli.Artifacts
 
-MatCli.Artifacts.loadBundle paths
--- IO (Except MatCli.Artifacts.LoadError MatCli.Artifacts.LoadedBundle)
+open MatCli.Artifacts
 
-MatCli.Artifacts.verifyLoaded loaded
--- MatCli.Artifacts.VerificationResult, with a report/bundle equality proof
-
-MatCli.Artifacts.reportToJson result
+def verifyArtifacts (paths : Paths) : IO (Except LoadError Lean.Json) := do
+  match <- loadBundle paths with
+  | .error error => pure (.error error)
+  | .ok loaded => pure (.ok (reportToJson (verifyLoaded loaded)))
 ```
 
-Expected read, JSON syntax, schema, unsupported-version, and value-conversion
-failures are returned as typed `LoadError` values. They do not cross this
-boundary as exception text. Artifact schema `1.0` is enforced, as are nonempty,
-unique rule IDs for reliable provenance.
+Expected read, JSON, schema-version, and value-conversion failures are returned
+as typed `LoadError` values. Artifact schema `1.0` is enforced.
 
-## Report And Evidence
+### CLI
 
-`Report` is the single executable result. It contains the four check statuses,
-number of admissible states checked, total finding count, truncation status, and
-up to 100 typed findings.
+Run the bundled example:
 
-Findings include concrete evidence appropriate to the failure:
-
-- undeclared value and input entry reference;
-- admissible fact state and conflicting action;
-- supporting rule IDs and source citations;
-- incompatibility or infeasibility entry and its zero-based input index.
-
-Artifact reports retain versions, notes, and file origins. Entry references
-also contain a JSON Pointer-compatible path such as `/rules/2` or `/pairs/0`.
-Consumers can route on stable finding codes and typed evidence without parsing
-human messages. `findingCount` and `truncated` make output limiting explicit.
-
-The evidence layer is checked too:
-
-```lean
-finding_sound               -- every returned finding describes a real violation
-failed_has_finding          -- every failed report retains a finding
-passed_iff_findings_empty   -- PASS and an empty finding list agree
-```
-
-## Build And Run
-
-```bash
-lake build
+```sh
 lake env lean --run VerifyMain.lean -- --example
-scripts/test.sh
-```
-
-Expected output:
-
-```text
-PASS well_formed
-PASS no_contradictory_verdicts
-PASS no_incompatible_obligations
-PASS ought_implies_can
-OK: checked 12 admissible states (ruleset example v1.0).
 ```
 
 Verify external artifacts:
 
-```bash
+```sh
 lake env lean --run VerifyMain.lean -- \
   --rules rules.json \
   --incompat incompatible.json \
@@ -118,65 +89,77 @@ lake env lean --run VerifyMain.lean -- \
   --exclusions fact-exclusions.json
 ```
 
-Add `--json` for the stable integration format:
+Add `--json` for the versioned integration format. Run the complete build and
+regression suite with:
 
-```json
-{
-  "schemaVersion": "1.0",
-  "status": "passed",
-  "summary": {
-    "statesChecked": 12,
-    "findingCount": 0,
-    "findingsReturned": 0,
-    "truncated": false
-  },
-  "checks": {
-    "wellFormed": { "passed": true },
-    "noContradiction": { "passed": true },
-    "noIncompatibleObligations": { "passed": true },
-    "oughtImpliesCan": { "passed": true }
-  },
-  "findings": []
-}
+```sh
+scripts/test.sh
 ```
 
-The `input` object contains retained artifact metadata. JSON error responses use
-the same root shape with `status: "error"` and a typed `error.code`.
+The CLI exits with `0` for a verified contract, `1` for a safety failure, `2`
+for invalid arguments, and `3` for a load or structural-integrity failure.
 
-Exit codes are `0` for a verified contract, `1` for a safety failure, `2` for
-invalid arguments, and `3` for load or structural-integrity failure.
+## Verification Contract
 
-`scripts/verify.sh` builds and invokes the same CLI. On macOS installations
-where Lean's native executable has a dyld segment error, the `lean --run`
-command above and the script remain usable.
+For a bundle `bundle`, MatCli proves:
 
-## Structure
-
-```text
-MatCli.lean                         Pure package entry point
-MatCli/
-|-- Types/                          Facts, verdicts, rules, exclusions
-|-- Derivation/                     Firing, specificity, derivation
-|-- Verification/
-|   |-- Contract.lean               Unified Prop-level contract
-|   |-- Diagnostics.lean            Typed findings and evidence meaning
-|   |-- Checker.lean                Exhaustive checker and Report
-|   |-- Soundness.lean              Checker and contract proof
-|   `-- DiagnosticSoundness.lean    Finding and report proofs
-`-- Artifacts/
-    |-- Schema.lean                 External JSON records
-    |-- Bundle.lean                 Typed load and conversion boundary
-    `-- Report.lean                 JSON and human projections
-
-MatCli/Artifacts.lean               Optional adapter entry point
-VerifyMain.lean                     Thin CLI
-Tests.lean                          Artifact and report regression tests
+```lean
+MatCli.Verification.Soundness.verify_iff_contract :
+  (MatCli.Verification.verify bundle).passed = true ↔
+    MatCli.Verification.ContractHolds bundle
 ```
 
-Exhaustive verification checks up to `2^n` states for `n` declared facts before
-exclusions remove invalid states. This favors a small, auditable verified
-algorithm over unproved optimization.
+A passing report means:
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the proof model and
-[docs/DOMAIN_INTEGRATION.md](docs/DOMAIN_INTEGRATION.md) for domain boundaries
-and integration steps.
+- every referenced fact and action is declared;
+- every admissible subset of declared facts is checked;
+- no checked state derives conflicting verdicts for an action;
+- no checked state obligates incompatible actions; and
+- no checked state obligates an infeasible action.
+
+This guarantee is universal over the finite domain declared by the bundle; the
+checker does not sample states. It does not establish the real-world truth of
+the input data, policy completeness, rule reachability, or requirements that
+have not been formalized.
+
+Verification considers up to `2^n` states for `n` declared facts before fact
+exclusions remove inadmissible states.
+
+## Reports and Evidence
+
+`Verification.Report` contains the four check statuses, number of admissible
+states checked, total finding count, truncation status, and up to 100 typed
+findings. Findings identify the relevant state, action, rule IDs, source
+citations, artifact entry, and JSON Pointer-compatible path when applicable.
+
+The evidence layer is itself proved sound: returned findings describe real
+violations, every failed report retains a finding, and passing agrees with an
+empty finding list.
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md) explains the proof model, derivation
+  semantics, checker, and soundness boundary.
+- [Domain integration](docs/DOMAIN_INTEGRATION.md) describes artifact schemas,
+  domain assumptions, and integration steps.
+
+## API
+
+- `MatCli.Verification.verify` exhaustively verifies a bundle and returns a
+  `Verification.Report`.
+- `MatCli.Artifacts.loadBundle` loads and validates versioned JSON artifacts.
+- `MatCli.Artifacts.verifyLoaded` verifies a loaded bundle while retaining its
+  provenance and equality proof.
+- `MatCli.Artifacts.reportToJson` projects a verification result to the stable
+  JSON report format.
+
+## Contributing
+
+Questions and bug reports are welcome in
+[GitHub Issues](https://github.com/jackyang25/matcli/issues). Pull requests are
+accepted; please keep changes focused and run `scripts/test.sh` before
+submitting one.
+
+## License
+
+[MIT](LICENSE) © 2025 Jack Yang
