@@ -44,7 +44,7 @@ hypothesis.
 1. `WellFormed bundle` establishes referential integrity for every input table.
 2. Every `bundle.Admissible facts` state satisfies `StateSafety bundle facts`.
 
-`StateSafety` contains the three behavioral requirements:
+`StateSafety` contains the three safety requirements:
 
 - `NoContradictionAt`
 - `NoIncompatibleObligationsAt`
@@ -237,6 +237,6 @@ VerifyMain.lean
 Tests.lean
 ```
 
-There is no remaining invariant soundness or finite-coverage gap. The package
+There is no remaining soundness or finite-coverage gap. The package
 uses Lean 4.15 with Std only and contains no unfinished proof placeholders or
 custom logical assumptions.
