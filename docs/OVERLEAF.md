@@ -1,956 +1,737 @@
 \documentclass[11pt]{article}
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath,amssymb}
+\usepackage{booktabs}
 \usepackage{hyperref}
 \usepackage{enumitem}
 \usepackage{microtype}
-\pdfstringdefDisableCommands{%
-  \def\ge{>=}%
-}
 
-\title{A Lean-Verified Clinical Hypergraph Universe:\\
-Types, Semantics, and System Invariants}
-\author{%
-\url{https://github.com/jackyang25/cohere}%
-}
+\title{MatCli: A Verified Checker for Finite Rule Systems\\
+\large Vocabulary, Derivation, Contract, and Mechanical Proof}
+\author{\url{https://github.com/jackyang25/MatCli}}
+\date{}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-This document specifies a verified clinical decision support kernel
-built on a hypergraph ruleset.
-The kernel has four layers:
-\emph{types} (what exists),
-\emph{derivation} (how verdicts follow from facts),
-\emph{invariants} (what states are forbidden), and
-\emph{authoring contract} (how new clinical knowledge enters safely).
-Derivation uses \emph{specificity ordering}:
-when a general rule and a specific exception both fire,
-the more specific rule takes priority.
-Lean proves three safety invariants at build time
-over all possible fact combinations,
-constrained by \emph{mutual exclusion groups}
-that eliminate clinically impossible fact sets.
-Only a successful proof certificate
-can promote a ruleset to the active runtime.
-The runtime verifier is deterministic, non-probabilistic,
-and non-optimizing.
+MatCli is a Lean~4 package that mechanically verifies one closed, finite rule
+system. A \emph{bundle} declares a finite fact universe, an action universe,
+rules, fact exclusion groups, action incompatibilities, and infeasibility
+conditions. A rule pairs a premise set with one verdict on one action; a more
+specific rule shadows a conflicting general one. MatCli checks every
+admissible fact state in the declared universe---it does not sample---and
+returns one report covering structural well-formedness and three safety
+requirements: no contradictory verdicts, no incompatible obligations, and no
+obligation of an infeasible action. One theorem proves the report's pass flag
+\emph{equivalent} to the contract, so the checker admits neither false passes
+nor false failures. A second proof chain establishes that every returned
+finding describes a real violation.
 \end{abstract}
 
 %% ============================================================
-\section{Overview}
-\label{sec:overview}
+\section{Scope}
+\label{sec:scope}
 %% ============================================================
 
-The system provides a mathematical guarantee:
-given a set of patient facts and a proposed clinical action,
-is that action justified by the ruleset?
-It does not diagnose, rank options, or reason probabilistically.
-Clinical soundness of individual rules is a human responsibility;
-the system guarantees only that the ruleset
-is internally coherent.
+MatCli answers one question about a body of rules, before those rules are
+used:
 
-\subsection{The components}
-
-The document mirrors the four layers of the Lean library:
-\begin{enumerate}[leftmargin=*]
-  \item \textbf{Types} (Section~\ref{sec:types})
-    define the shapes of data: what kinds of objects exist.
-  \item \textbf{Derivation} (Section~\ref{sec:derivation})
-    gives those types operational meaning:
-    how rules fire, how specificity resolves conflicts,
-    and how verdicts are collected.
-  \item \textbf{Invariants} (Section~\ref{sec:invariants})
-    prove guarantees: the ruleset cannot produce forbidden states.
-  \item \textbf{Authoring contract} (Section~\ref{sec:authoring})
-    defines how new knowledge enters the system safely:
-    specificity handles the common case;
-    structured clinical questions handle the rest.
-\end{enumerate}
-
-\subsection{Two-phase architecture}
-
-\paragraph{Build time (Lean).}
-The clinical ruleset is treated as data (a finite set of hyperedges).
-Lean proves that the ruleset satisfies three safety invariants
-(Section~\ref{sec:invariants})
-over the specificity-aware derivation
-(Section~\ref{sec:derivation}),
-restricted to fact sets that respect
-the mutual exclusion constraints
-(Section~\ref{sec:exclusion-groups}).
-If a new rule introduces a violation, the build fails.
-
-\paragraph{Runtime (verifier).}
-An upstream ontology normalizes patient data
-into a finite set of canonical fact tokens.
-Given this fact set and a proposed action, the verifier:
-\begin{enumerate}
-  \item matches hyperedge premises by set inclusion,
-  \item applies specificity ordering to resolve shadowed rules,
-  \item derives verdicts per the definitions in
-        Section~\ref{sec:derivation},
-  \item returns \emph{accept} iff the proposal
-        is licensed by the verified ruleset.
-\end{enumerate}
-
-\paragraph{Promotion policy.}
-\label{sec:promotion-policy}
-Only a successful proof certificate---where Lean's kernel
-compiles all three invariant theorems---can promote
-a draft ruleset to the active runtime.
-A fast advisory check is available during rule authoring
-(Section~\ref{sec:advisory-check}),
-but it tests only premise-derived fact combinations
-and does not constitute a proof.
-Every runtime ruleset carries a machine-checkable guarantee
-that the invariants hold universally.
-
-\subsection{System boundaries}
-
-\paragraph{Upstream: ontology.}
-The ontology deterministically produces a complete,
-transitively expanded set of canonical facts
-(synonym normalization, subclass closure,
-diagnosis-attribute expansion,
-monotonic discretization of continuous values).
-The verifier receives only the materialized fact set.
-
-\paragraph{Downstream: utility (optional).}
-The verifier may output multiple compatible actions.
-A downstream, untrusted layer may rank
-these already-verified outputs
-(e.g., resource-aware triage, UI prioritization).
-This is the appropriate place to address decision fatigue.
-It does not change the formal meaning of the ruleset.
-
-\paragraph{Trusted kernel.}
-The trusted kernel consists of:
-the definition of $\mathsf{Derive}$
-(including specificity ordering),
-the action algebra interfaces
-($\mathsf{Incompatible}$, $\mathsf{Infeasible}$),
-the mutual exclusion constraints
-($\mathsf{MutuallyExclusive}$),
-and the build-time proofs of the three invariants.
-Everything else---ontology, UI, conflict resolution interface,
-downstream ranking, advisory check---is untrusted.
-
-%% ============================================================
-\section{Running Clinical Examples}
-\label{sec:examples}
-%% ============================================================
-
-All examples are illustrative placeholders, not clinical advice.
-Examples~D through~F illustrate the authoring contract
-(Section~\ref{sec:authoring}) and specificity ordering
-(Section~\ref{sec:specificity});
-readers may revisit them after those sections.
-
-\subsection{%
-  \texorpdfstring{Example A: Severe preeclampsia at $\ge 34$ weeks}%
-  {Example A: Severe preeclampsia at >= 34 weeks}}
-
-\paragraph{Ontology output (canonical facts).}
-\begin{quote}\small
-\texttt{DxAttr.Preeclampsia.Severe},\quad
-\texttt{Dx.Preeclampsia},\quad
-\texttt{Dx.HypertensiveDisorder},\\
-\texttt{Ctx.GA\_\ensuremath{\ge}28w},\quad
-\texttt{Ctx.GA\_\ensuremath{\ge}34w}
+\begin{quote}
+Can this rule system, on any state of the world it admits, tell a consumer to
+do something contradictory, mutually exclusive, or impossible?
 \end{quote}
 
-\paragraph{Rule.}
-$\{\texttt{Preeclampsia.Severe},\;
-  \texttt{GA\_\ensuremath{\ge}34w}\}
-  \rightarrow \texttt{Obligated(Deliver)}$
+The answer is exhaustive over the declared domain and mechanical: a passing
+report is equivalent to a proposition Lean's kernel has checked
+(Section~\ref{sec:main-theorem}). It concerns \emph{internal coherence of the
+declared model}, not the world. Section~\ref{sec:boundary} is the single
+authority on what a passing report does not imply.
 
-\paragraph{Runtime.}
-All premises are present.
-The verifier derives \texttt{Obligated(Deliver)}
-and can certify a proposal to deliver.
+The kernel is parametric in the fact and action types and imports no domain
+data, no JSON, and no filesystem code. Fitting it to a subject area is a
+separate concern, documented in the repository's domain-integration guide.
 
-\subsection{Example B: Harmless co-firing}
+\subsection{How to read this document}
 
-\begin{quote}\small
-\begin{tabular}{@{}l@{}}
-R1: $\{\texttt{Preeclampsia.Severe},\;\texttt{GA\_\ensuremath{\ge}34w}\}\rightarrow \texttt{Obligated(Deliver)}$\\
-R2: $\{\texttt{FetalStatus\_Reassuring}\}\rightarrow \texttt{Allowed(Wait)}$
+Each section covers one orthogonal concern, in dependency order. No definition
+appears twice.
+
+\begin{center}\small
+\begin{tabular}{@{}rll@{}}
+\toprule
+\S & Concern & Question answered \\
+\midrule
+\ref{sec:terms}     & Terminology & Which word means what \\
+\ref{sec:vocabulary}& Vocabulary  & What can be named \\
+\ref{sec:bundle}    & Bundle      & What a particular system declares \\
+\ref{sec:derivation}& Derivation  & What follows from one state \\
+\ref{sec:contract}  & Contract    & What must hold, everywhere \\
+\ref{sec:checker}   & Checker     & How it is established \\
+\ref{sec:findings}  & Findings    & What a failure hands back \\
+\ref{sec:artifacts} & Artifacts   & How it is packaged and run \\
+\ref{sec:runtime}   & Runtime use & What a consumer may do next \\
+\ref{sec:boundary}  & Boundary    & What is \emph{not} claimed \\
+\bottomrule
 \end{tabular}
-\end{quote}
-Both may fire simultaneously.
-This is not an error:
-their verdicts target different actions
-and do not contradict.
-
-\subsection{Example C: Invariant violation}
-\label{sec:example-violation}
-
-\begin{quote}\small
-\begin{tabular}{@{}l@{}}
-R1: $\{\texttt{Preeclampsia.Severe},\;\texttt{GA\_\ensuremath{\ge}34w}\}\rightarrow \texttt{Obligated(Deliver)}$\\
-R2: $\{\texttt{Placenta.Previa}\}\rightarrow \texttt{Rejected(Deliver)}$
-\end{tabular}
-\end{quote}
-These rules have independent premises:
-neither premise set is a subset of the other.
-A patient with severe preeclampsia at $\ge 34$ weeks
-\emph{and} placenta previa would satisfy both premise sets,
-producing $\texttt{Obligated(Deliver)}$
-and $\texttt{Rejected(Deliver)}$---a contradiction.
-
-Because the premises are independent,
-specificity ordering cannot resolve this conflict.
-Neither rule shadows the other.
-The ruleset is rejected at build time.
-
-No actual patient is needed.
-Lean constructs the hypothetical fact set
-\[
-\{\,\texttt{Preeclampsia.Severe},\;
-  \texttt{GA\_\ensuremath{\ge}34w},\;
-  \texttt{Placenta.Previa}\,\}
-\]
-as a proof witness
-and shows that a contradiction is possible.
-
-Examples D and E show how the authoring contract (Section~\ref{sec:authoring}) resolves this by producing a new rule whose premises are a superset of both, introducing a specificity relationship that shadows the contradiction.
-
-\subsection{Example D: Specificity resolution}
-\label{sec:example-specificity}
-
-Suppose R1 exists and a clinician tries to add R2:
-\begin{quote}\small
-\begin{tabular}{@{}l@{}}
-R1: $\{\texttt{Preeclampsia.Severe},\;\texttt{GA\_\ensuremath{\ge}34w}\}\rightarrow \texttt{Obligated(Deliver)}$\\
-R2: $\{\texttt{Placenta.Previa}\}\rightarrow \texttt{Rejected(Deliver)}$
-\end{tabular}
-\end{quote}
-The build fails: the premises are independent,
-and the verdicts contradict on action \texttt{Deliver}.
-The system \emph{holds} R2 (it is not permanently rejected)
-and surfaces the conflict as a clinical question
-(see Example~E).
-
-Once the clinician resolves the conflict,
-the resolution is encoded as R3:
-\begin{quote}\small
-\begin{tabular}{@{}l@{}}
-R3: $\{\texttt{Preeclampsia.Severe},\;\texttt{GA\_\ensuremath{\ge}34w},$\\
-\hspace*{2.5em}$\texttt{Placenta.Previa}\}\rightarrow \texttt{Obligated(Deliver.Cesarean)}$
-\end{tabular}
-\end{quote}
-R2 and R3 are added together.
-The build re-runs over the complete ruleset $\{$R1, R2, R3$\}$.
-
-R3's premises are a strict superset
-of both R1's and R2's premises.
-For any patient with all three facts,
-all three rules fire,
-but R3 \emph{shadows} R1 and R2
-via specificity ordering.
-Only R3's verdict reaches the derived verdict set.
-No contradiction arises.
-
-R1 continues to apply for patients
-with severe preeclampsia at $\ge 34$ weeks
-\emph{without} placenta previa.
-R2 continues to apply for patients
-with placenta previa
-\emph{without} severe preeclampsia at $\ge 34$ weeks.
-R3 handles the overlap.
-
-\subsection{Example E: Guided conflict resolution}
-\label{sec:example-guided}
-
-When the build holds R2 (as in Example~D),
-the system surfaces the conflict
-as a structured clinical question:
-\begin{quote}\small
-\textbf{Scenario:}
-A patient has severe preeclampsia at $\ge 34$ weeks
-\textbf{and} placenta previa.\\
-Rule~1 says: delivery is required.\\
-Rule~2 says: delivery is ruled out.\\[4pt]
-\textbf{What should happen for this patient?}\\
-(a) Deliver this patient (obligation applies despite placenta previa).\\
-(b) Do not deliver this patient (placenta previa takes priority).\\
-(c) Escalate to MFM specialist (neither rule alone is sufficient).
-\end{quote}
-These three options are always available
-because they are derived mechanically
-from the conflict structure
-(Section~\ref{sec:option-generation}).
-If the action ontology supports subtypes,
-the system may also suggest refined actions
-(e.g., \texttt{Deliver.Cesarean})
-as additional options---but the base three
-do not depend on ontology knowledge.
-
-The clinician's answer is encoded
-as a new rule with premises $P_1 \cup P_2$
-and the chosen verdict.
-Both the held rule and the resolution rule
-enter the ruleset together.
-The build re-runs and passes.
-
-\subsection{Example F: Genuine clinical uncertainty}
-\label{sec:example-uncertainty}
-
-When the clinician's answer to a surfaced conflict is
-``this depends on the specific patient,''
-they select option~(c).
-The system encodes escalation as an action:
-\begin{quote}\small
-$\{\texttt{Preeclampsia.Severe},\;
-  \texttt{GA\_\ensuremath{\ge}34w},\;
-  \texttt{ExtremePrematurity}\}$\\
-$\quad\rightarrow \texttt{Obligated(Escalate.MFM)}$
-\end{quote}
-The conflict resolves by acknowledging
-that the combination exceeds guideline coverage
-and routing the case to a specialist.
-Escalation actions are first-class members
-of the $\mathsf{Action}$ type
-and participate in all invariant checks.
-Genuine clinical uncertainty does not break the model;
-it means the action is escalation rather than treatment.
+\end{center}
 
 %% ============================================================
-\section{Core Types}
-\label{sec:types}
+\section{Terminology}
+\label{sec:terms}
 %% ============================================================
 
-Types define what can be named,
-not what is true or what happens.
+Every term below is used in exactly one sense throughout, and each concept has
+exactly one name.
 
-\subsection{Facts}
-An opaque atomic token from the ontology:
-$\mathsf{Fact} : \mathsf{Type}.$
+\begin{description}[leftmargin=*,itemsep=2pt,parsep=0pt]
+  \item[fact state] (\texttt{FactSet})\quad A set of facts describing one situation.
+  \item[premise set] (\texttt{rule.premises})\quad The facts one rule requires.
+  \item[declared universe] (\texttt{declaredFacts}, \texttt{declaredActions})\quad The finite facts and actions a bundle names.
+  \item[admissible] (\texttt{Bundle.Admissible})\quad Inside the declared universe \emph{and} respecting every exclusion group.
+  \item[exclusion group] (\texttt{exclusionGroups})\quad Facts of which at most one may hold at once.
+  \item[ruleset] (\texttt{bundle.rules})\quad The rules of a bundle, and only those.
+  \item[bundle] (\texttt{Verification.Bundle})\quad The complete verification input: six fields.
+  \item[shadowed] (\texttt{Shadowed})\quad Suppressed by a more specific conflicting rule.
+  \item[safety requirement] (\texttt{StateSafety})\quad One of the three per-state properties of \S\ref{sec:contract}.
+  \item[contract] (\texttt{ContractHolds})\quad Well-formedness \emph{and} safety at every admissible state.
+  \item[report] (\texttt{Report})\quad The value \texttt{verify} returns.
+  \item[finding] (\texttt{Finding})\quad One typed witness of one violation.
+\end{description}
 
-\subsection{Actions}
-A canonical token representing a clinical intervention,
-plan step, or escalation:
-$\mathsf{Action} : \mathsf{Type}.$
+Two distinctions carry most of the precision that follows. Rules are one of a
+bundle's six fields, so ``the bundle'' means all six and ``the ruleset'' means
+rules alone; the contract is a property of a bundle, never of a ruleset. And
+the \emph{contract} is a proposition while the \emph{report} is a data value:
+they are distinct objects, joined by exactly one theorem
+(Section~\ref{sec:main-theorem}) and by nothing else.
 
-Treatment actions
-(e.g., \texttt{Deliver}, \texttt{Administer\allowbreak{}(MgSO4)})
-and escalation actions
-(e.g., \texttt{Escalate.\allowbreak{}MFM},
-\texttt{Consult.\allowbreak{}Specialist})
-share the same type.
+%% ============================================================
+\section{Vocabulary}
+\label{sec:vocabulary}
+%% ============================================================
+
+Vocabulary fixes what can be \emph{named}. It says nothing about what is true
+or what happens.
+
+\subsection{Facts and actions}
+
+$\mathsf{Fact}$ and $\mathsf{Action}$ are opaque type parameters. The kernel
+never inspects their structure, so any finite naming scheme works; the JSON
+adapter instantiates both as $\mathsf{String}$. A fact state is represented as
+a list but carries \emph{set} semantics: membership and subset are the only
+operations used, so order and duplicates never change meaning.
 
 \subsection{Verdicts}
-A fixed vocabulary of judgments about actions:
+
+A verdict is one judgment about one action, drawn from a fixed vocabulary:
 \[
 \mathsf{Verdict} \in
 \{\,\mathsf{Obligated},\;
     \mathsf{Allowed},\;
     \mathsf{Disallowed},\;
-    \mathsf{Rejected}\,\}.
+    \mathsf{Rejected}\,\}
 \]
-\begin{itemize}[leftmargin=*]
-  \item $\mathsf{Obligated}(a)$:
-    action $a$ must be taken.
-  \item $\mathsf{Allowed}(a)$:
-    action $a$ may be taken.
-  \item $\mathsf{Disallowed}(a)$:
-    action $a$ is not licensed by the ruleset.
-    This is the default---actions are disallowed
-    unless explicitly allowed or obligated.
-  \item $\mathsf{Rejected}(a)$:
-    action $a$ is actively ruled out
-    (e.g., contraindicated).
-\end{itemize}
+For an action $a$, in the same order: $\mathsf{Obligated}(a)$ means $a$ must be
+taken; $\mathsf{Allowed}(a)$ that it may be taken; $\mathsf{Disallowed}(a)$
+that it is not licensed; $\mathsf{Rejected}(a)$ that it is ruled out.
 
-\subsection{Conflicting verdict pairs}
-\label{sec:conflicting-pairs}
-Two verdicts on the same action are \emph{conflicting}
-iff they form one of the following pairs:
-\begin{itemize}[leftmargin=*]
-  \item $\mathsf{Obligated}(a)$ and $\mathsf{Rejected}(a)$,
-  \item $\mathsf{Allowed}(a)$ and $\mathsf{Rejected}(a)$.
-\end{itemize}
-All other verdict combinations on the same action
-are non-conflicting and may coexist.
-This definition is referenced by
-the specificity ordering (Section~\ref{sec:specificity})
-and the invariants (Section~\ref{sec:invariants}).
+\paragraph{$\mathsf{Disallowed}$ is inert.}
+It participates in no conflict and no safety requirement. A bundle deriving
+both $\mathsf{Obligated}(a)$ and $\mathsf{Disallowed}(a)$ in one state passes
+verification. It is a verdict a rule may state and a consumer may read; the
+kernel attaches no meaning to it.
 
-\subsection{Rules (hyperedges)}
+Absence is likewise not a verdict. If no rule licenses $a$, no verdict on $a$
+is derived, which is different from deriving $\mathsf{Disallowed}(a)$. A
+consumer must not conflate the two.
+
+\subsection{Conflicting verdicts}
+\label{sec:conflicting}
+
+Two verdicts on the \emph{same} action conflict exactly when they form one of
+these pairs:
+\[
+\bigl(\mathsf{Obligated}(a),\,\mathsf{Rejected}(a)\bigr)
+\qquad
+\bigl(\mathsf{Allowed}(a),\,\mathsf{Rejected}(a)\bigr)
+\]
+The relation is symmetric. Everything else coexists, including
+$\mathsf{Obligated}(a)$ with $\mathsf{Allowed}(a)$, and any pair on different
+actions. This definition is reused by shadowing
+(Section~\ref{sec:shadowing}) and by the no-contradiction requirement
+(Section~\ref{sec:contract}).
+
+\subsection{Rules}
 \label{sec:rules}
-A rule pairs a finite set of premises with a verdict:
+
+A rule (a hyperedge, in graph terms) pairs a premise set with one verdict and
+carries its own provenance:
 \[
-\mathsf{Rule} \equiv
-  \bigl(\mathsf{premises} : \mathcal{P}_f(\mathsf{Fact})\bigr)
-  \times
-  \bigl(\mathsf{out} : \mathsf{Verdict}(\mathsf{Action})\bigr).
+\mathsf{Rule} \;\equiv\;
+\bigl(
+  \mathsf{id},\;
+  \mathsf{source},\;
+  \mathsf{premises} : \mathcal{P}_f(\mathsf{Fact}),\;
+  \mathsf{out} : \mathsf{Verdict}(\mathsf{Action})
+\bigr)
 \]
-Written as:
-$\{p_1,\dots,p_k\} \rightarrow v(a)$.
-Each rule maps one premise set to one verdict on one action.
+written $\{p_1,\dots,p_k\} \rightarrow v(a)$ when provenance is not at issue.
 
-\subsection{Action algebra interfaces}
-\label{sec:action-algebra}
-Two predicates capture clinical relationships between actions.
-Their signatures are declared in the Lean library;
-their concrete content comes from versioned data artifacts.
+One rule states one verdict on one action; to say two things, write two rules.
+Identifier and source are part of the semantic value, not adapter decoration:
+findings quote them, so every reported violation names the rules responsible.
 
-\paragraph{Incompatibility.}
-$\mathsf{Incompatible} :
-  \mathsf{Action} \to \mathsf{Action} \to \mathsf{Prop}.$\\
-Actions $a$ and $b$ cannot both be executed
-in the same plan instance.
-Actions are considered compatible by default;
-only explicit incompatibility entries restrict them.
-Content is supplied via a versioned incompatibility table.
+%% ============================================================
+\section{The Bundle}
+\label{sec:bundle}
+%% ============================================================
 
-\paragraph{Infeasibility.}
-$\mathsf{Infeasible} :
-  \mathsf{Action} \to \mathcal{P}_f(\mathsf{Fact})
-  \to \mathsf{Prop}.$\\
-Action $a$ cannot be implemented when facts $F$
-are present in the patient's fact set.
-An infeasibility entry applies when its fact conditions
-are a subset of the patient's fact set,
-consistent with the subset-based matching
-used throughout the system.
-Content is supplied via a versioned infeasibility table
-that encodes conditions under which an action
-is not possible (e.g., contraindicated,
-physically impossible at the modeled abstraction level).
-An action is considered feasible by default;
-only explicit infeasibility entries restrict it.
-
-\subsection{Mutual exclusion groups}
-\label{sec:exclusion-groups}
-Certain facts are clinically impossible to hold simultaneously.
-For example, a gestational age cannot be both
-$\texttt{GA\_<34w}$ and $\texttt{GA\_\ensuremath{\ge}34w}$.
-These constraints are encoded as \emph{mutual exclusion groups}:
+A bundle is the sole input to verification. Executable checks and logical
+definitions consume the same value, so there is no second model to keep in
+agreement:
 \[
-\mathsf{MutuallyExclusive} :
-  \mathcal{P}_f(\mathsf{Fact}) \to \mathsf{Prop}.
+\mathsf{Bundle} \equiv
+\bigl(
+  \mathsf{declaredFacts},\;
+  \mathsf{declaredActions},\;
+  \mathsf{rules},\;
+  \mathsf{constraints},\;
+  \mathsf{incompatibilities},\;
+  \mathsf{infeasibilities}
+\bigr)
 \]
-A group $\{f_1, \dots, f_n\}$ declares that
-at most one of $f_1, \dots, f_n$ may appear
-in any valid fact set.
-A fact set $F$ is \emph{valid} iff
-for every exclusion group $G$,
-$|F \cap G| \le 1$.
 
-Exclusion groups serve two purposes:
-\begin{itemize}[leftmargin=*]
-  \item \textbf{Proof filtering.}
-    When proving invariants over all possible fact sets,
-    Lean restricts to valid fact sets.
-    This eliminates spurious contradictions
-    between rules whose premises
-    require mutually exclusive facts.
-  \item \textbf{Runtime filtering.}
-    The same checker validates
-    ontology-produced fact sets at runtime,
-    catching upstream errors before they reach
-    $\mathsf{Derive}$.
-\end{itemize}
+The first three fix the universe and the policy. The last three are
+\emph{declared assumptions} about the domain: MatCli checks that they refer
+only to declared names and are applied consistently, and cannot check whether
+they are true of the world.
 
-Exclusion groups are versioned data artifacts
-on equal footing with the incompatibility
-and infeasibility tables.
-They are defined once in the Lean library
-as both a $\mathsf{Prop}$-level predicate
-(for proofs) and a $\mathsf{Bool}$-level checker
-(for executable filtering),
-ensuring a single shared mechanism
-across both verification paths.
+\subsection{Exclusion groups and admissible states}
+\label{sec:admissible}
+
+An exclusion group is a set of facts of which at most one may hold at once,
+such as two disjoint amount bands. A fact state is \textbf{admissible} when
+every fact in it is declared \emph{and} every exclusion group is respected.
+
+Both halves matter and are easy to conflate. Admissibility is the quantified
+domain of the entire contract: the safety requirements are asserted at
+admissible states and nowhere else. Exclusion groups therefore \emph{shrink
+what must be proved}; they are not a fourth thing that gets checked.
+
+\paragraph{Example.}
+The repository's sample bundle declares four facts
+(\texttt{Amount.Low}, \texttt{Amount.High}, \texttt{Request.Verified},
+\texttt{Request.Flagged}) and one exclusion group
+$\{\texttt{Amount.Low}, \texttt{Amount.High}\}$. Four facts give $2^4 = 16$
+candidate states; the group removes the four containing both amount bands,
+leaving \textbf{12} admissible states. The verifier reports that count.
+
+\subsection{Incompatibility and infeasibility}
+
+An \textbf{incompatibility} entry is an unordered pair of actions that may
+never both be obligated in one state. An \textbf{infeasibility} entry pairs an
+action with a set of facts, and applies in a state when those facts are a
+\emph{subset} of it---the same subset-matching used for rule premises.
+
+Both default to permissive: actions are compatible and feasible unless an
+entry says otherwise.
 
 %% ============================================================
 \section{Derivation}
 \label{sec:derivation}
 %% ============================================================
 
-This section defines the operational semantics of the verifier.
-These are definitions in the Lean sense:
-they give the types their meaning.
+Derivation gives the vocabulary operational meaning: which verdicts follow
+from one fact state. It is a pure function of the ruleset and the state.
 
-\subsection{Rule firing}
-A rule $r = (P \rightarrow v(a))$ \emph{fires} iff
-$P \subseteq F$.
-Firing is purely set-based.
+\subsection{Firing and shadowing}
+\label{sec:shadowing}
 
-\subsection{Specificity ordering}
-\label{sec:specificity}
-When multiple fired rules target the same action
-with conflicting verdicts
-(as defined in Section~\ref{sec:conflicting-pairs}),
-the most specific rule takes priority.
+A rule \emph{fires} in state $F$ when $P_r \subseteq F$. Matching is purely
+set-based: no negation tokens, guards, priorities, or ordering.
 
-A rule $r_2$ is \emph{more specific} than $r_1$
-(written $r_1 \prec r_2$)
-iff $P_{r_1} \subset P_{r_2}$
-(strict subset of premises).
+Rule $r_2$ is \textbf{more specific} than $r_1$ when
+$P_{r_1} \subseteq P_{r_2}$ and $P_{r_2} \not\subseteq P_{r_1}$. Specificity
+concerns premises only; it does not count facts and does not look at verdicts.
 
-A fired rule $r_1$ targeting action $a$ is \emph{shadowed}
-if there exists a fired rule $r_2$ such that:
-\begin{enumerate}[leftmargin=*]
-  \item $r_2$ also fires ($P_{r_2} \subseteq F$),
-  \item $r_2$ targets the same action $a$,
-  \item $r_1 \prec r_2$
-    ($r_2$ has a strict superset of $r_1$'s premises),
-  \item $r_1$ and $r_2$ have conflicting verdicts
-    on action $a$.
+A fired rule $r_1$ is \textbf{shadowed} in $F$ when some rule $r_2$ of the
+same ruleset satisfies all four conditions:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item $r_2$ fires in $F$;
+  \item $r_2$ targets the same action as $r_1$;
+  \item $r_2$ is more specific than $r_1$;
+  \item their verdicts conflict (Section~\ref{sec:conflicting}).
 \end{enumerate}
-Shadowed rules do not contribute
-to the derived verdict set.
+Shadowed rules contribute nothing to the derived verdicts.
 
-Specificity can only resolve conflicts
-where one premise set is a subset of the other.
-When premises are independent
-(neither is a subset of the other),
-specificity does not apply
-and the conflict must be resolved
-through the authoring contract
-(Section~\ref{sec:authoring}).
+\subsection{Derived verdicts}
 
-\subsection{Deriving verdicts}
-Let $R$ be the ruleset and $F$ the runtime fact set.
+Let $R$ be the ruleset and $F$ a fact state.
 \begin{align*}
 \mathsf{Fired}(R,F)
   &= \{\, r \in R \mid P_r \subseteq F \,\}
-\\[6pt]
+\\[4pt]
 \mathsf{Shadowed}(R,F)
   &= \bigl\{\, r_1 \in \mathsf{Fired}(R,F)
   \;\bigm|\;
-  \exists\, r_2 \in \mathsf{Fired}(R,F) \text{ s.t.}
+  \exists\, r_2 \in \mathsf{Fired}(R,F):
 \\
   &\qquad
-  \mathsf{sameAction}(r_1, r_2)
+  \mathsf{sameAction}(r_1,r_2)
   \;\wedge\;
   P_{r_1} \subset P_{r_2}
   \;\wedge\;
-  \mathsf{conflicting}(r_1, r_2)
+  \mathsf{conflicting}(r_1,r_2)
   \,\bigr\}
-\\[6pt]
+\\[4pt]
 \mathsf{Derive}(R,F)
-  &= \bigl\{\, v(a)
+  &= \bigl\{\, r.\mathsf{out}
   \;\bigm|\;
-  (P \rightarrow v(a))
-    \in \mathsf{Fired}(R,F)
-    \setminus \mathsf{Shadowed}(R,F)
+  r \in \mathsf{Fired}(R,F) \setminus \mathsf{Shadowed}(R,F)
   \,\bigr\}
 \end{align*}
 
-Where $\mathsf{conflicting}(r_1, r_2)$ holds iff
-$r_1$ and $r_2$ produce a conflicting verdict pair
-on the same action
-(Section~\ref{sec:conflicting-pairs}).
+$\mathsf{Derive}$ exists in two forms the proofs keep in agreement: a logical
+predicate used to state the contract, and an executable list function used by
+the checker and available to consumers at runtime
+(Section~\ref{sec:runtime}).
 
-Two properties hold by construction:
-\begin{itemize}[leftmargin=*]
-  \item \textbf{Determinism.}
-    $\mathsf{Derive}(R,F)$ is a pure function of $(R,F)$.
-  \item \textbf{Specificity soundness.}
-    A verdict appears in $\mathsf{Derive}$
-    only if its rule fires
-    and is not shadowed by a more specific rule
-    with a conflicting verdict on the same action.
-\end{itemize}
+\subsection{Three consequences}
 
-\subsection{Action acceptance}
-Given a proposed action $a^\star$:
-\begin{itemize}[leftmargin=*]
-  \item \textbf{Accept} if
-    $\mathsf{Obligated}(a^\star) \in \mathsf{Derive}(R,F)$,
-    or $\mathsf{Allowed}(a^\star) \in \mathsf{Derive}(R,F)$
-    with no rejection.
-  \item \textbf{Reject} otherwise.
-\end{itemize}
+Three consequences of that definition are worth stating explicitly.
 
-\subsection{Complexity}
-Premise matching is
-$O(|R| \cdot \overline{|P|})$.\\
-With a fact-to-rule index, candidate sets are small
-and runtime cost is effectively constant per case.
+\paragraph{Agreement does not shadow.}
+Condition~4 requires a conflict. A more specific rule that \emph{agrees} with
+a general one---or merely differs without conflicting, such as
+$\mathsf{Rejected}$ against $\mathsf{Rejected}$---leaves the general rule
+active.
+
+\paragraph{Independent premises cannot be shadowed.}
+If neither premise set is a subset of the other, condition~3 fails and
+specificity has no effect. Such a conflict is a real contract violation and
+must be fixed by editing the ruleset (Section~\ref{sec:resolving}).
+
+\paragraph{Shadowing is one pass, not a fixpoint.}
+Condition~1 asks only that $r_2$ fires, not that $r_2$ survives, so a
+shadowed rule can still shadow another. With
+$r_1 = \{\texttt{P}\} \rightarrow \mathsf{Allowed}(\texttt{A})$,
+$r_2 = \{\texttt{P},\texttt{Q}\} \rightarrow \mathsf{Rejected}(\texttt{A})$,
+and
+$r_3 = \{\texttt{P},\texttt{Q},\texttt{S}\} \rightarrow \mathsf{Obligated}(\texttt{A})$,
+the state $\{\texttt{P},\texttt{Q},\texttt{S}\}$ fires all three: $r_3$
+shadows $r_2$, $r_2$ shadows $r_1$, and the derived verdicts are
+$\{\mathsf{Obligated}(\texttt{A})\}$ alone. The most specific rule wins
+outright; verdicts do not accumulate down a chain.
+
+\subsection{Worked example}
+\label{sec:derive-example}
+
+From the repository's sample ruleset, in the state
+$\{\texttt{Amount.High},\,\texttt{Request.Flagged}\}$. A fifth rule,
+\texttt{EX-0001}, requires \texttt{Request.Verified} and does not fire here:
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}llll@{}}
+\toprule
+Rule & Premises & Verdict & Outcome \\
+\midrule
+\texttt{EX-0002} & \texttt{Amount.High} & $\mathsf{Obligated}(\texttt{Approve})$ & shadowed by \texttt{EX-0005} \\
+\texttt{EX-0003} & \texttt{Request.Flagged} & $\mathsf{Rejected}(\texttt{Approve})$ & active \\
+\texttt{EX-0004} & \texttt{Amount.High}, \texttt{Request.Flagged} & $\mathsf{Obligated}(\texttt{Escalate})$ & active \\
+\texttt{EX-0005} & \texttt{Amount.High}, \texttt{Request.Flagged} & $\mathsf{Rejected}(\texttt{Approve})$ & active \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\texttt{EX-0005} is more specific than \texttt{EX-0002} and conflicts with it,
+so the approve obligation is suppressed. \texttt{EX-0003} is \emph{not}
+shadowed: \texttt{EX-0005} agrees with it rather than conflicting, and
+\texttt{EX-0002}'s premises are not a superset of \texttt{EX-0003}'s. Derived
+verdicts are $\mathsf{Rejected}(\texttt{Approve})$ and
+$\mathsf{Obligated}(\texttt{Escalate})$. No contradiction arises.
+
+\subsection{Resolving a reported conflict}
+\label{sec:resolving}
+
+Suppose two rules $P_1 \rightarrow v_1(a)$ and $P_2 \rightarrow v_2(a)$ have
+conflicting verdicts and independent premises, so neither shadows the other.
+Adding a third rule
+\[
+P_1 \cup P_2 \;\rightarrow\; v(a)
+\]
+for whichever verdict $v$ the domain intends resolves it. The union is a strict
+superset of both, so the new rule shadows whichever original conflicts with
+$v$; the other agrees with $v$ and stays active. Either way exactly one verdict
+on $a$ survives on the overlap, and the two original rules keep their meaning
+on states where only one of them fires.
+
+Section~\ref{sec:findings-example} is a concrete instance, and adding
+\[
+\{\texttt{Amount.High},\,\texttt{Request.Flagged}\} \;\rightarrow\;
+\mathsf{Rejected}(\texttt{Approve})
+\]
+makes that bundle verify.
+
+Which verdict is correct is a domain judgment. MatCli identifies the exact
+state and rules in conflict, and confirms that a proposed resolution removes
+the violation without introducing another. It does not choose between
+candidate resolutions.
 
 %% ============================================================
-\section{System Invariants}
-\label{sec:invariants}
+\section{The Contract}
+\label{sec:contract}
 %% ============================================================
 
-Lean proves that ruleset $R$ satisfies three properties
-over the specificity-aware $\mathsf{Derive}$,
-quantified over all \emph{valid} fact sets
-(those respecting mutual exclusion groups,
-Section~\ref{sec:exclusion-groups}).
-These are proven once per ruleset version at build time.
-If any fails, the version is rejected.
+The contract is the single proposition MatCli establishes. It has two parts.
 
-\subsection{No contradictory verdicts}
-\label{sec:no-contradiction}
-For all valid $F$ and $a$,
-letting $D = \mathsf{Derive}(R,F)$:
-\begin{align}
-  &\neg\bigl(
-    \mathsf{Obligated}(a) \in D
-    \;\wedge\;
-    \mathsf{Rejected}(a) \in D
-  \bigr)
-  \label{eq:contra-obl-rej} \\[4pt]
-  &\neg\bigl(
-    \mathsf{Allowed}(a) \in D
-    \;\wedge\;
-    \mathsf{Rejected}(a) \in D
-  \bigr)
-  \label{eq:contra-all-rej}
-\end{align}
+\subsection{Well-formedness}
 
-\subsection{No incompatible obligations}
-\label{sec:no-incompat-obl}
-For all valid $F$:
-\begin{equation}
-  \neg\exists\, a,b,\quad
-  \mathsf{Obligated}(a) \in D
-  \;\wedge\;
-  \mathsf{Obligated}(b) \in D
-  \;\wedge\;
-  \mathsf{Incompatible}(a,b)
-  \label{eq:no-incompat}
-\end{equation}
+Referential integrity for every declared table: each rule's premises and
+action, both actions of each incompatibility pair, each infeasibility entry's
+action and facts, and every exclusion group member must be declared in the
+bundle's universe.
 
-\subsection{Ought implies can}
-\label{sec:ought-implies-can}
-For all valid $F$ and $a$:
-\begin{equation}
+It is checked first and reported separately, because a bundle that references
+undeclared names has no meaningful state space to quantify over.
+
+\subsection{Safety at one state}
+
+At a fact state $F$, with $D$ the derived verdicts:
+
+\begin{align*}
+\textbf{No contradictory verdicts.}\quad
+&\forall a:\;
+  \neg\bigl(\mathsf{Obligated}(a) \in D \wedge \mathsf{Rejected}(a) \in D\bigr)
+  \\
+&\qquad\wedge\;
+  \neg\bigl(\mathsf{Allowed}(a) \in D \wedge \mathsf{Rejected}(a) \in D\bigr)
+  \\[6pt]
+\textbf{No incompatible obligations.}\quad
+&\neg\exists\, a,b:\;
+  \mathsf{Obligated}(a) \in D \wedge \mathsf{Obligated}(b) \in D
+  \wedge \mathsf{Incompatible}(a,b)
+  \\[6pt]
+\textbf{Ought implies can.}\quad
+&\forall a:\;
   \mathsf{Obligated}(a) \in D
   \;\Rightarrow\;
-  \neg\,\mathsf{Infeasible}(a,F)
-  \label{eq:ought-can}
-\end{equation}
-An action may only be obligated
-if the infeasibility table does not prohibit it
-under the given facts.
-Actions are feasible by default;
-only explicit infeasibility entries restrict them.
+  \neg\,\mathsf{Infeasible}(a, F)
+\end{align*}
 
-\subsection{Role of specificity in invariant checking}
-Specificity ordering reduces the burden on invariant proofs
-by eliminating most contradictions
-before they reach the checker.
-Two rules with a subset relationship on premises
-are resolved by specificity within $\mathsf{Derive}$;
-Lean only needs to verify the invariants
-for rule pairs with independent premises
-(neither is a subset of the other).
+Write $\mathsf{Safety}(F)$ for the conjunction of the three.
 
-Mutual exclusion groups further reduce the proof space
-by eliminating fact sets that contain
-clinically impossible combinations,
-preventing spurious invariant violations
-between rules whose premises
-can never co-fire in practice.
+They are independent. Each rules out a distinct way for a coherent-looking
+ruleset to issue unusable instructions: self-contradiction, an unsatisfiable
+combination, and an impossible demand.
+
+\subsection{The whole contract}
+
+\[
+\mathsf{ContractHolds}
+\;\equiv\;
+\mathsf{WellFormed}
+\;\wedge\;
+\forall F.\;\mathsf{Admissible}(F) \Rightarrow \mathsf{Safety}(F)
+\]
+
+This is the complete formal claim. Four things are reported---well-formedness
+and the three safety requirements---and the contract holds exactly when all
+four do.
 
 %% ============================================================
-\section{Authoring Contract}
-\label{sec:authoring}
+\section{The Checker and Its Theorem}
+\label{sec:checker}
 %% ============================================================
 
-The authoring contract defines how new clinical knowledge
-enters the system while preserving coherence at every step.
-This is a core layer of the system,
-not an implementation convenience.
+\subsection{What \texttt{verify} does}
 
-\subsection{Principle}
-Clinicians write simple positive rules
-that mirror clinical guidelines.
-No negation tokens, guard conditions,
-or awareness of other rules is required.
-The clinician expresses what they know;
-the system determines whether it is globally consistent.
+\texttt{verify} takes a bundle and returns one report. In a single pass it
+enumerates every subset of the declared facts, discards those violating an
+exclusion group, checks well-formedness and then each safety requirement at
+every remaining state, and collects typed findings for whatever failed.
 
-\subsection{Three entry paths}
-\label{sec:entry-paths}
-When a clinician submits a new rule,
-exactly one of three things happens:
+The report carries the four check results, the number of admissible states
+checked, the findings, the uncapped finding total, and a truncation flag. It
+\emph{passes} exactly when all four checks pass.
 
-\paragraph{Path 1: Clean entry.}
-The new rule does not conflict with any existing rule
-under any valid fact set.
-The build passes.
-The rule enters the ruleset directly.
+\subsection{Exhaustive coverage}
 
-\paragraph{Path 2: Specificity resolution.}
-The new rule conflicts with an existing rule,
-but a more specific rule already exists
-(or the new rule itself is more specific)
-whose premises are a superset of both conflicting rules.
-Specificity ordering within $\mathsf{Derive}$
-shadows the less specific rule.
-The build passes without human intervention.
+There is no sampling, no bound on state size, and no heuristic pruning.
 
-\paragraph{Path 3: Guided resolution.}
-The new rule conflicts with an existing rule,
-the premises are independent
-(neither is a subset of the other),
-and no existing specific rule resolves the overlap.
-The build fails.
-The new rule is \emph{held}---not permanently rejected,
-but not yet added to the shipped ruleset.
-The system surfaces the conflict
-as a clinical question
-(Section~\ref{sec:conflict-surfacing}).
-Once the clinician answers,
-the held rule and the resolution rule
-enter the ruleset together.
-The build re-runs over the complete ruleset
-and must pass all three invariants.
+Enumeration produces one canonical list per subset, while a state supplied by
+a caller may use any order or repeat facts. The proof closes this gap rather
+than assuming it away: every admissible state has a set-equivalent
+representative in the enumeration, and admissibility, firing, shadowing,
+derivation, and infeasibility are each preserved by set equivalence. Checking
+the canonical representatives therefore proves the universally quantified
+statement, and order or duplication cannot open a coverage hole.
 
-Note: if the conflicting rules' premises
-contain mutually exclusive facts,
-no valid fact set can satisfy both simultaneously.
-In this case the conflict is spurious
-and Path~1 applies---the build passes
-with no resolution needed.
+\subsection{Cost}
 
-\subsection{Conflict surfacing}
-\label{sec:conflict-surfacing}
-When Path~3 is triggered,
-the system constructs the hypothetical fact set
-$P_1 \cup P_2$ (the union of both rules' premises)
-and presents the conflict
-as a structured clinical question:
+Work is exponential in the declared fact universe and quadratic in the
+ruleset:
+\[
+O\bigl(2^{n} \cdot |R|^{2} \cdot \overline{|P|}\bigr)
+\]
+for $n$ declared facts, $|R|$ rules, and mean premise-set size
+$\overline{|P|}$. The $2^{n}$ term is enumeration before exclusion filtering;
+the $|R|^{2}$ term is shadowing, which compares each fired rule against every
+other. Declaring a fact twice changes no result but doubles the work.
 
-\begin{quote}\small
-\textbf{Scenario:}
-A patient has [premises of rule~1] \textbf{and} [premises of rule~2].\\
-Rule~$X$ says: [verdict~1].
-Rule~$Y$ says: [verdict~2].\\[4pt]
-\textbf{What should happen for this patient?}\\
-(a) [Verdict~1 applies to this combination]\\
-(b) [Verdict~2 applies to this combination]\\
-(c) Escalate to specialist
+Hence one design rule: \textbf{keep the declared fact universe small}.
+Exclusion groups help, because they cut states from the checked set, but they
+do not change the exponent. Fact count is what decides whether verification is
+tractable.
+
+\subsection{The main theorem}
+\label{sec:main-theorem}
+
+\begin{quote}
+\texttt{verify\_iff\_contract} :
+\[
+(\texttt{verify}\;\mathit{bundle}).\mathsf{passed} = \mathsf{true}
+  \;\longleftrightarrow\;
+  \mathsf{ContractHolds}(\mathit{bundle})
+\]
 \end{quote}
 
-\subsection{Option generation}
-\label{sec:option-generation}
-The three base options are derived mechanically
-from the conflict structure alone,
-with no clinical knowledge or ontology lookup required.
-Every conflict has the same shape:
-Rule~A says verdict~$v_1$ on action $a$,
-Rule~B says verdict~$v_2$ on action $a$,
-and $v_1$ and $v_2$ are a conflicting pair
-(Section~\ref{sec:conflicting-pairs}).
+Each direction earns its keep. \textbf{Forward} rules out false passes: a
+passing report cannot coexist with a violation. \textbf{Reverse} rules out
+false failures: a correct bundle cannot be rejected. Without the reverse
+direction a checker could be trivially sound by rejecting everything.
+
+Callers assume nothing. There is no action-coverage premise, no state-coverage
+premise, and no hypothesis that the executable checks agree with the logical
+definitions---that agreement is itself proved, for each primitive, in both
+directions.
+
+Three further theorems constrain the finding channel:
+
+\begin{quote}
+\texttt{finding\_sound} : a finding in the report describes a real violation.\\
+\texttt{failed\_has\_finding} : a failing report has at least one finding.\\
+\texttt{passed\_iff\_findings\_empty} : passing and an empty finding list are
+equivalent.
+\end{quote}
+
+Together these rule out the three ways a diagnostic channel normally rots: a
+fabricated finding, a failure with no explanation, and a status that drifts
+from the evidence.
+
+%% ============================================================
+\section{Findings}
+\label{sec:findings}
+%% ============================================================
+
+A failing report is useful only if it says what went wrong. Findings are typed
+witnesses, not strings. Each carries the state, action, rule identifiers and
+sources, artifact entry index, and a JSON Pointer path where those apply.
+Consumers branch on a stable code (Appendix~\ref{sec:codes}) and read typed
+fields; they never parse a message. That is what makes source links, audit
+records, interface routing, and localization possible without re-deriving
+anything.
+
+Findings are capped at 100 \emph{after} all checks have run. The uncapped
+total and an explicit truncation flag are both reported. The cap limits output
+volume, never verification coverage.
+
+\subsection{Worked example}
+\label{sec:findings-example}
+
+Two rules with independent premises, both about \texttt{Approve}:
+
+\begin{quote}\small
+\texttt{R-1}: $\{\texttt{Amount.High}\} \rightarrow \mathsf{Obligated}(\texttt{Approve})$ \quad (source: policy 4.1)\\
+\texttt{R-2}: $\{\texttt{Request.Flagged}\} \rightarrow \mathsf{Rejected}(\texttt{Approve})$ \quad (source: policy 9.3)
+\end{quote}
+
+Neither premise set is a subset of the other, so neither rule can shadow the
+other, and no exclusion group separates the two facts. The state containing
+both derives conflicting verdicts:
+
+\begin{quote}\small\ttfamily
+PASS well\_formed\\
+FAIL no\_contradictory\_verdicts\\
+PASS no\_incompatible\_obligations\\
+PASS ought\_implies\_can\\
+FAIL: checked 4 admissible states (ruleset conflict-demo v1.0).\\
+Findings: 1 total, 1 returned.\\
+\ \ [contradictory\_verdicts] Action 'Approve' is both obligated and\\
+\ \ rejected. state=[Amount.High, Request.Flagged]; rules=R-1, R-2
+\end{quote}
+
+No real case is needed to find this: the offending state is constructed during
+enumeration and reported as the witness. The JSON form carries the same
+content in typed fields, including the pointer and source of each rule
+involved:
+
+\begin{quote}\small\ttfamily
+"code": "contradictory\_verdicts", "check": "noContradiction",\\
+"evidence": \{ "facts": ["Amount.High", "Request.Flagged"],\\
+\ \ "action": "Approve", "contradiction": "obligatedRejected",\\
+\ \ "positiveRules": [\{"id": "R-1", "pointer": "/rules/0",\\
+\ \ \ \ "source": "policy 4.1"\}],\\
+\ \ "rejectedRules": [\{"id": "R-2", "pointer": "/rules/1",\\
+\ \ \ \ "source": "policy 9.3"\}] \}
+\end{quote}
+
+Section~\ref{sec:resolving} shows the fix.
+
+%% ============================================================
+\section{Artifacts and Command Line}
+\label{sec:artifacts}
+%% ============================================================
+
+Everything in this section sits outside the proof boundary and is a projection
+of the typed result.
+
+A bundle is supplied either as four versioned JSON files---rules,
+incompatibilities, infeasibilities, exclusions---or constructed directly as a
+typed Lean value. The JSON path is optional; so is the exclusions file, which
+defaults to no groups. The loader accepts artifact schema \texttt{1.0} and
+rejects empty or duplicate rule identifiers, so provenance references stay
+unambiguous. Each artifact's version, notes, and origin are retained and
+reported, and a verified result is bound to its input by a proof that its
+report is exactly the report of that bundle---so metadata cannot be attached
+to another bundle's outcome.
+
+Bad input is data, not an exception: loading returns a typed error with a
+stable code, the responsible artifact, an optional path, and a message
+(Appendix~\ref{sec:codes}).
+
+\begin{quote}\small\ttfamily
+lake env lean -{}-run VerifyMain.lean -{}- -{}-example\\[4pt]
+lake env lean -{}-run VerifyMain.lean -{}- \textbackslash\\
+\ \ -{}-rules rules.json -{}-incompat incompatible.json \textbackslash\\
+\ \ -{}-infeasible infeasible.json -{}-exclusions fact-exclusions.json
+\end{quote}
+
+Adding \texttt{-{}-json} emits the versioned report instead of the text
+summary. Consumers should branch on its \texttt{schemaVersion}; a breaking
+change to the report shape takes a new version. Exit codes distinguish the
+outcomes a pipeline cares about:
+
+\begin{center}\small
+\begin{tabular}{@{}cl@{}}
+\toprule
+Code & Meaning \\
+\midrule
+0 & contract verified \\
+1 & well-formed bundle, safety requirement failed \\
+2 & invalid arguments \\
+3 & load failure, well-formedness failure, or internal error \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%% ============================================================
+\section{Using a Verified Bundle}
+\label{sec:runtime}
+%% ============================================================
+
+Verification is about a bundle, not a case. A consumer holding a verified
+bundle may then evaluate individual fact states against it with the executable
+derivation. Two obligations fall on the consumer, and MatCli cannot discharge
+either.
+
+\paragraph{The adapter must produce admissible states.}
+Whatever converts external records into fact states must confirm that the
+result uses only declared facts and respects every exclusion group---both
+checkable with the same predicates the verifier uses. A state that is not
+admissible falls outside everything the contract proved, so the adapter must
+reject unknown, invalid, or ambiguous input rather than guess.
+
+\paragraph{Acceptance policy belongs to the consumer.}
+MatCli derives verdicts; it does not decide what to do with them. Whether an
+obligation triggers action automatically, how $\mathsf{Allowed}$ is presented,
+and what happens when no verdict is derived are consumer decisions with no
+formal content in the kernel. Ranking or selecting among several compatible
+actions likewise sits downstream and changes no formal meaning.
+
+Deploy the exact bundle that produced the passing report, and re-verify
+whenever any of its six fields changes.
+
+%% ============================================================
+\section{Boundary}
+\label{sec:boundary}
+%% ============================================================
+
+A passing report proves exactly $\mathsf{ContractHolds}$: structurally valid
+declarations, and all three safety requirements at every admissible state of
+the declared universe. That is the complete current scope. It does not imply
+any of the following.
 
 \begin{itemize}[leftmargin=*]
-  \item \textbf{Option (a):}
-    Rule~A's verdict applies to the overlap.
-    Encoded as:
-    $P_A \cup P_B \rightarrow v_1(a)$.
-  \item \textbf{Option (b):}
-    Rule~B's verdict applies to the overlap.
-    Encoded as:
-    $P_A \cup P_B \rightarrow v_2(a)$.
-  \item \textbf{Option (c):}
-    Escalate.
-    Encoded as:
-    $P_A \cup P_B \rightarrow
-      \mathsf{Obligated}(\mathsf{Escalate}.\mathit{Specialist})$.
+  \item \textbf{Truth of the inputs.} That a declared fact is real, a source
+        is authoritative, or an incompatibility or infeasibility entry
+        correctly describes the world.
+  \item \textbf{Correctness of the rules.} That a rule expresses the policy it
+        cites, or expresses it faithfully.
+  \item \textbf{Completeness.} That the policy covers every situation, or is
+        fit for a particular purpose. Silence is not coverage.
+  \item \textbf{Reachability or liveness.} That any rule ever fires, that
+        rules are non-redundant, or that a useful verdict is ever derived. A
+        bundle with no rules verifies.
+  \item \textbf{Anything outside the declared universe.} States with
+        undeclared facts, or violating an exclusion group, are outside the
+        quantified domain.
+  \item \textbf{Anything not in the contract.} Properties
+        $\mathsf{ContractHolds}$ does not express are not verified, however
+        plausible.
 \end{itemize}
 
-These three options are always available.
-If the action ontology supports subtypes
-(e.g., \texttt{Deliver.Cesarean} as a subtype
-of \texttt{Deliver}),
-the system may present additional refined options.
-Such enhanced options depend on ontology knowledge
-and are not guaranteed to be available.
-
-In all cases, the chosen option produces a rule
-whose premises are $P_A \cup P_B$---a strict superset
-of both conflicting rules' premises.
-This ensures that specificity ordering
-will shadow the original conflict going forward.
-
-\subsection{Encoding genuine uncertainty}
-When the clinician selects option~(c),
-the system encodes an obligation to escalate.
-The conflict resolves not by choosing a side
-but by acknowledging that the combination
-exceeds guideline coverage
-and must be routed to a specialist.
-Genuine clinical uncertainty does not break the model;
-it means the action is escalation rather than treatment.
-
-\subsection{Coherence guarantee}
-At every point in time,
-the shipped ruleset passes all three invariants.
-A conflicting rule is held during resolution
-and never enters the shipped ruleset
-until its resolution rule accompanies it
-and the combined ruleset passes the build.
-No incoherent ruleset exists in production.
-
-The promotion policy (Section~\ref{sec:promotion-policy})
-enforces this: only a full proof certificate
-can promote a ruleset to the active runtime.
-
-%% ============================================================
-\section{Implementation Notes}
-\label{sec:impl}
-%% ============================================================
-
-\subsection{Ruleset as versioned data}
-\begin{enumerate}[leftmargin=*]
-  \item Maintain hyperedges as a versioned data artifact.
-  \item Maintain $\mathsf{Incompatible}$, $\mathsf{Infeasible}$,
-        and $\mathsf{MutuallyExclusive}$
-        as versioned data.
-  \item In CI/build, load into Lean and run invariant proofs
-        over the specificity-aware $\mathsf{Derive}$,
-        restricted to valid fact sets.
-  \item If a proof fails,
-        hold the new rule and surface the conflict
-        via the authoring contract.
-  \item Once resolved, add the held rule
-        and the resolution rule together,
-        re-run the build, and ship
-        only upon successful proof certificate.
-\end{enumerate}
-
-\subsection{Advisory check}
-\label{sec:advisory-check}
-During rule authoring,
-a fast advisory check tests the new rule
-against premise-derived fact combinations
-filtered through the mutual exclusion checker.
-This provides rapid feedback to clinicians
-but does not constitute a proof:
-it tests only a subset of fact combinations,
-not all valid fact sets.
-The advisory check is untrusted
-and cannot promote a ruleset to the active runtime.
-
-\subsection{Certificates}
-\label{sec:certificates}
-An acceptance certificate includes:
-the proposed action $a^\star$,
-the fact set hash,
-the identifiers of fired (unshadowed) rules
-that justify the verdict,
-and a ruleset version identifier.
-The certificate is an auditable runtime trace,
-not a Lean proof.
-
-A \emph{proof certificate} is distinct:
-it is the successful compilation
-of all three invariant theorems by Lean's kernel,
-confirming that the invariants hold universally
-across all valid fact sets.
-Only a proof certificate authorizes
-promotion to the active runtime.
-
-\subsection{Proof automation}
-As the ruleset grows,
-tactic scripts and metaprograms
-construct proofs of the three invariants more efficiently.
-Incremental checking means a new rule
-is checked against existing rules for co-firing violations,
-not the entire ruleset from scratch.
-Specificity further reduces the proof burden
-by resolving subset-related conflicts within $\mathsf{Derive}$,
-and mutual exclusion groups eliminate
-clinically impossible fact sets from the proof space,
-so Lean only needs to verify invariants
-for rule pairs with independent premises
-over valid fact combinations.
+Extending the guarantee means extending the contract, the checker, the report,
+the findings, and the soundness proof \emph{together}. That coupling is
+deliberate: it stops a loader or interface feature from quietly becoming an
+unproved claim.
 
 %% ============================================================
 \appendix
-\section{Formal Reference}
-\label{sec:formal}
+\section{Stable Codes}
+\label{sec:codes}
 %% ============================================================
 
-\subsection{Types}
-\begin{itemize}[leftmargin=*]
-  \item $\mathsf{Fact} : \mathsf{Type}$
-  \item $\mathsf{Action} : \mathsf{Type}$
-    \quad (includes escalation actions)
-  \item $\mathsf{Verdict} \in
-    \{\mathsf{Obligated},\,
-      \mathsf{Allowed},\,
-      \mathsf{Disallowed},\,
-      \mathsf{Rejected}\}$
-  \item $\mathsf{Rule} \equiv
-    \mathcal{P}_f(\mathsf{Fact})
-    \times \mathsf{Verdict}(\mathsf{Action})$
-  \item $\mathsf{Incompatible} :
-    \mathsf{Action} \to \mathsf{Action} \to \mathsf{Prop}$
-  \item $\mathsf{Infeasible} :
-    \mathsf{Action} \to \mathcal{P}_f(\mathsf{Fact})
-    \to \mathsf{Prop}$
-  \item $\mathsf{MutuallyExclusive} :
-    \mathcal{P}_f(\mathsf{Fact}) \to \mathsf{Prop}$
-\end{itemize}
+Findings, by the check that produced them:
 
-\subsection{Fact set validity}
-A fact set $F$ is \emph{valid} iff
-for every exclusion group $G$
-where $\mathsf{MutuallyExclusive}(G)$ holds:
-$|F \cap G| \le 1$.
+\begin{center}\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Code & Check & Primary evidence \\
+\midrule
+\texttt{undeclared\_rule\_fact} & wellFormed & fact, rule \\
+\texttt{undeclared\_rule\_action} & wellFormed & action, rule \\
+\texttt{undeclared\_incompatibility\_action} & wellFormed & action, pair, entry \\
+\texttt{undeclared\_infeasibility\_fact} & wellFormed & fact, action, entry \\
+\texttt{undeclared\_infeasibility\_action} & wellFormed & action, entry \\
+\texttt{undeclared\_exclusion\_fact} & wellFormed & fact, group, entry \\
+\texttt{contradictory\_verdicts} & noContradiction & state, action, rules \\
+\texttt{incompatible\_obligations} & noIncompatibleObligations & state, actions, pair \\
+\texttt{infeasible\_obligation} & oughtImpliesCan & state, action, entry \\
+\texttt{*\_failed} & any & category-level fallback \\
+\bottomrule
+\end{tabular}
+\end{center}
 
-\subsection{Conflicting verdict pairs}
-Two verdicts on the same action $a$ conflict iff they are:
-\begin{itemize}[leftmargin=*]
-  \item $(\mathsf{Obligated}(a),\, \mathsf{Rejected}(a))$
-  \item $(\mathsf{Allowed}(a),\, \mathsf{Rejected}(a))$
-\end{itemize}
+The \texttt{*\_failed} codes are a sound fallback, so no failed check is ever
+reported without at least one finding.
 
-\subsection{Derivation with specificity}
-\begin{align*}
-  \mathsf{Fired}(R,F)
-    &= \{\, r \in R \mid P_r \subseteq F \,\}
-  \\[6pt]
-  \mathsf{Shadowed}(R,F)
-    &= \bigl\{\, r_1 \in \mathsf{Fired}(R,F)
-    \;\bigm|\;
-    \exists\, r_2 \in \mathsf{Fired}(R,F) \text{ s.t.}
-  \\
-    &\qquad
-    \mathsf{sameAction}(r_1, r_2)
-    \;\wedge\;
-    P_{r_1} \subset P_{r_2}
-    \;\wedge\;
-    \mathsf{conflicting}(r_1, r_2)
-    \,\bigr\}
-  \\[6pt]
-  \mathsf{Derive}(R,F)
-    &= \bigl\{\, v(a)
-    \;\bigm|\;
-    (P \to v(a))
-      \in \mathsf{Fired}(R,F)
-        \setminus \mathsf{Shadowed}(R,F)
-    \,\bigr\}
-\end{align*}
+Errors, by origin:
 
-\subsection{Invariants}
-For all valid $F$, letting $D = \mathsf{Derive}(R,F)$:
-\begin{enumerate}[leftmargin=*]
-  \item $\forall a:\;
-    \neg(\mathsf{Obligated}(a) \in D
-      \wedge \mathsf{Rejected}(a) \in D)$
-    \;\;and\;\;
-    $\neg(\mathsf{Allowed}(a) \in D
-      \wedge \mathsf{Rejected}(a) \in D)$
-
-  \item $\neg\exists\, a,b:\;
-    \mathsf{Obligated}(a) \in D
-    \wedge \mathsf{Obligated}(b) \in D
-    \wedge \mathsf{Incompatible}(a,b)$
-
-  \item $\forall a:\;
-    \mathsf{Obligated}(a) \in D
-    \Rightarrow \neg\,\mathsf{Infeasible}(a,F)$
-\end{enumerate}
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Code & Origin \\
+\midrule
+\texttt{artifact\_read\_error} & loader \\
+\texttt{json\_syntax\_error} & loader \\
+\texttt{json\_schema\_error} & loader \\
+\texttt{unsupported\_artifact\_version} & loader \\
+\texttt{artifact\_value\_error} & loader \\
+\texttt{invalid\_arguments} & command line \\
+\texttt{internal\_error} & command line \\
+\bottomrule
+\end{tabular}
+\end{center}
 
 \end{document}
